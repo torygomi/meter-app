@@ -11,27 +11,65 @@ const buildPrompt = (meterType) => `이 사진은 아파트 ${meterType} 계량�
 - 기물번호(일련번호), 제조연월, 유량 규격, 온도 등 지침이 아닌 숫자는 무시하세요.
 - 숫자가 가려지거나 흐려서 한 자리라도 확신할 수 없으면 추측하지 말고 reading을 빈 문자열로 두세요.`
 
-export default async (req) => {
+function sendJson(res, status, data, extraHeaders = {}) {
+  if (res && typeof res.status === 'function' && typeof res.json === 'function') {
+    Object.entries(extraHeaders).forEach(([k, v]) => res.setHeader(k, v))
+    return res.status(status).json(data)
+  }
+  return Response.json(data, { status, headers: extraHeaders })
+}
+
+async function readBody(req) {
+  if (typeof req.json === 'function') {
+    return await req.json().catch(() => null)
+  }
+  if (req.body && typeof req.body === 'object') {
+    return req.body
+  }
+  if (typeof req.body === 'string') {
+    try {
+      return JSON.parse(req.body)
+    } catch {
+      return null
+    }
+  }
+  return await new Promise((resolve) => {
+    let raw = ''
+    req.on('data', (chunk) => {
+      raw += chunk
+    })
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(raw || 'null'))
+      } catch {
+        resolve(null)
+      }
+    })
+    req.on('error', () => resolve(null))
+  })
+}
+
+export default async function handler(req, res) {
   if (req.method !== 'POST') {
-    return Response.json({ error: 'POST 요청만 지원합니다.' }, { status: 405, headers: { Allow: 'POST' } })
+    return sendJson(res, 405, { error: 'POST 요청만 지원합니다.' }, { Allow: 'POST' })
   }
 
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) {
-    return Response.json({ error: 'GEMINI_API_KEY 환경변수가 설정되지 않았습니다.' }, { status: 500 })
+    return sendJson(res, 500, { error: 'GEMINI_API_KEY 환경변수가 설정되지 않았습니다.' })
   }
 
-  const body = await req.json().catch(() => null)
+  const body = await readBody(req)
   const { imageBase64, mimeType, meterType } = body ?? {}
 
   if (typeof imageBase64 !== 'string' || !imageBase64) {
-    return Response.json({ error: '사진 데이터가 없습니다.' }, { status: 400 })
+    return sendJson(res, 400, { error: '사진 데이터가 없습니다.' })
   }
   if (imageBase64.length > MAX_BASE64_LENGTH) {
-    return Response.json({ error: '사진 용량이 너무 큽니다.' }, { status: 413 })
+    return sendJson(res, 413, { error: '사진 용량이 너무 큽니다.' })
   }
   if (!IMAGE_TYPES.includes(mimeType) || !METER_TYPES.includes(meterType)) {
-    return Response.json({ error: '사진 형식 또는 계량기 종류가 올바르지 않습니다.' }, { status: 400 })
+    return sendJson(res, 400, { error: '사진 형식 또는 계량기 종류가 올바르지 않습니다.' })
   }
 
   try {
@@ -64,12 +102,12 @@ export default async (req) => {
     }
 
     const digits = String(parsed?.reading ?? '').split('.')[0].replace(/\D/g, '')
-    return Response.json({ reading: digits })
+    return sendJson(res, 200, { reading: digits })
   } catch (error) {
     console.error('계량기 인식 실패:', error)
-    return Response.json(
-      { error: 'AI 인식에 실패했습니다.', detail: error?.message || '알 수 없는 오류' },
-      { status: 502 }
-    )
+    return sendJson(res, 502, {
+      error: 'AI 인식에 실패했습니다.',
+      detail: error?.message || '알 수 없는 오류',
+    })
   }
 }
