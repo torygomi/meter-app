@@ -1,6 +1,6 @@
 import { GoogleGenAI, Type } from '@google/genai'
 
-const MODEL = 'gemini-2.5-flash'
+const MODEL = 'gemini-3.5-flash-lite'
 const METER_TYPES = ['난방', '온수', '냉수']
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_BASE64_LENGTH = 5 * 1024 * 1024
