@@ -310,12 +310,10 @@
 
   <script>
     const STORAGE_KEY = "xphub_meter_records_v1";
-    const MAX_SIDE = 1280;
-    const JPEG_QUALITY = 0.78;
-    // 실제 계량기 사진에서 오탐을 줄이기 위해 완화 (0으로 설정하면 흐림 차단 비활성화)
-    const SHARP_THRESHOLD = 2.5;
+    const MAX_SIDE = 960;
+    const JPEG_QUALITY = 0.72;
+    const SHARP_THRESHOLD = 0; // 속도 우선: 클라이언트 흐림 차단 끄기 (필요 시 2.5로 변경)
 
-    // 동·라인별 최고 층수 설정
     const DONG_CONFIG = {
       "501": { type: "corridor", maxFloor: 15 },
       "502": { type: "lines", lines: { "12": 15, "34": 15 } },
@@ -374,14 +372,12 @@
 
       const rooms = [];
       if (cfg.type === "corridor") {
-        // 복도식: 각 층 5호 -> 1호 역순
         for (const f of floors) {
           for (let h = 5; h >= 1; h--) {
             rooms.push({ ho: `${f}${String(h).padStart(2, "0")}`, desc: `복도식 · ${f}층` });
           }
         }
       } else {
-        // 1·2라인은 2호 -> 1호, 3·4라인은 4호 -> 3호 역순
         const units = state.lineGroup === "12" ? [2, 1] : [4, 3];
         for (const f of floors) {
           for (const h of units) {
@@ -497,30 +493,12 @@
       }
     }
 
-    function measureSharpness(ctx, width, height) {
-      const sx = Math.floor(width * 0.15);
-      const sy = Math.floor(height * 0.15);
-      const sw = Math.max(1, Math.floor(width * 0.7));
-      const sh = Math.max(1, Math.floor(height * 0.7));
-      const { data } = ctx.getImageData(sx, sy, sw, sh);
-
-      let diffSum = 0;
-      let count = 0;
-      for (let y = 0; y < sh; y += 3) {
-        const row = y * sw * 4;
-        for (let x = 0; x < sw - 1; x += 2) {
-          const i = row + x * 4;
-          const g1 = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-          const g2 = 0.299 * data[i + 4] + 0.587 * data[i + 5] + 0.114 * data[i + 6];
-          diffSum += Math.abs(g1 - g2);
-          count++;
-        }
-      }
-      return count ? diffSum / count : 0;
-    }
-
     async function prepareMeterImage(fileOrBlob) {
-      const bitmap = await createImageBitmap(fileOrBlob);
+      const bitmap = await createImageBitmap(fileOrBlob, {
+        resizeWidth: MAX_SIDE,
+        resizeQuality: "medium"
+      }).catch(() => createImageBitmap(fileOrBlob));
+
       const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
       const width = Math.max(1, Math.round(bitmap.width * scale));
       const height = Math.max(1, Math.round(bitmap.height * scale));
@@ -528,14 +506,12 @@
       const canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const ctx = canvas.getContext("2d");
       ctx.drawImage(bitmap, 0, 0, width, height);
       bitmap.close?.();
 
-      const sharpness = measureSharpness(ctx, width, height);
       const dataUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
       return {
-        sharpness,
         dataUrl,
         imageBase64: dataUrl.split(",")[1],
         mimeType: "image/jpeg"
@@ -545,22 +521,16 @@
     async function recognizeWithFunction(fileOrBlob) {
       if (state.isReading) return;
       setBusy(true);
-      setStatus("선명도 확인 중...");
+      setStatus("AI 인식 중입니다...");
 
       try {
-        const { sharpness, dataUrl, imageBase64, mimeType } = await prepareMeterImage(fileOrBlob);
+        const { dataUrl, imageBase64, mimeType } = await prepareMeterImage(fileOrBlob);
         state.lastPreviewUrl = dataUrl;
 
         const imgEl = document.getElementById("imgEl");
         imgEl.src = dataUrl;
         imgEl.style.display = "block";
 
-        if (SHARP_THRESHOLD > 0 && sharpness < SHARP_THRESHOLD) {
-          setStatus(`사진이 흐립니다 (선명도 ${sharpness.toFixed(1)}). 다시 찍어주세요.`, true);
-          return;
-        }
-
-        setStatus(`AI 인식 중... (선명도 ${sharpness.toFixed(1)})`);
         const res = await fetch("/api/read-meter", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -579,9 +549,9 @@
         const digits = String(data.reading || "").replace(/[^\d]/g, "");
         if (digits) {
           document.getElementById("readingInput").value = digits;
-          setStatus(`인식 완료: ${digits} (선명도 ${sharpness.toFixed(1)})`);
+          setStatus(`인식 완료: ${digits} (틀리면 직접 수정하세요)`);
         } else {
-          setStatus(`숫자를 확신할 수 없습니다 (선명도 ${sharpness.toFixed(1)}). 직접 입력해 주세요.`, true);
+          setStatus("숫자를 확신할 수 없습니다. 다시 찍거나 직접 입력해 주세요.", true);
         }
       } catch {
         setStatus("사진 처리 또는 AI 연결에 실패했습니다. 다시 찍거나 직접 입력해 주세요.", true);
@@ -642,11 +612,11 @@
     document.getElementById("captureBtn").addEventListener("click", async () => {
       const video = document.getElementById("videoEl");
       const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth || 1280;
-      canvas.height = video.videoHeight || 720;
+      canvas.width = video.videoWidth || 960;
+      canvas.height = video.videoHeight || 540;
       canvas.getContext("2d").drawImage(video, 0, 0);
       stopCamera();
-      canvas.toBlob(blob => blob && recognizeWithFunction(blob), "image/jpeg", 0.85);
+      canvas.toBlob(blob => blob && recognizeWithFunction(blob), "image/jpeg", 0.78);
     });
 
     document.getElementById("nativeCamBtn").addEventListener("click", () => document.getElementById("nativeCamInput").click());
