@@ -247,7 +247,7 @@
       </div>
       <div class="row">
         <button id="prevRoomBtn" class="nav-btn" type="button">◀ 이전</button>
-        <div id="roomTitle" class="room-label">1501호<span class="room-sub">복도식 · 15층</span></div>
+        <div id="roomTitle" class="room-label">1505호<span class="room-sub">복도식 · 15층</span></div>
         <button id="nextRoomBtn" class="nav-btn" type="button">다음 ▶</button>
       </div>
     </div>
@@ -312,16 +312,17 @@
     const STORAGE_KEY = "xphub_meter_records_v1";
     const MAX_SIDE = 1280;
     const JPEG_QUALITY = 0.78;
-    const SHARP_THRESHOLD = 8; // 선명한데도 재촬영이 뜨면 6, 흐린데 통과하면 10으로 조정
+    // 실제 계량기 사진에서 오탐을 줄이기 위해 완화 (0으로 설정하면 흐림 차단 비활성화)
+    const SHARP_THRESHOLD = 2.5;
 
-    // 각 동 최고 층수 설정 (필요한 동 숫자만 바꿔서 쓰세요)
-    const DONG_FLOORS = {
-      "501": 15,
-      "502": 15,
-      "503": 15,
-      "504": 15,
-      "505": 15,
-      "506": 15
+    // 동·라인별 최고 층수 설정
+    const DONG_CONFIG = {
+      "501": { type: "corridor", maxFloor: 15 },
+      "502": { type: "lines", lines: { "12": 15, "34": 15 } },
+      "503": { type: "lines", lines: { "12": 10, "34": 9 } },
+      "504": { type: "lines", lines: { "12": 11, "34": 11 } },
+      "505": { type: "lines", lines: { "12": 11, "34": 11 } },
+      "506": { type: "lines", lines: { "12": 15, "34": 15 } }
     };
 
     const METER_META = {
@@ -354,28 +355,40 @@
       }
     }
 
-    function getMaxFloor(dong = state.dong) {
-      return DONG_FLOORS[dong] || 15;
+    function getDongConfig(dong = state.dong) {
+      return DONG_CONFIG[dong] || DONG_CONFIG["502"];
+    }
+
+    function getActiveMaxFloor(dong = state.dong, lineGroup = state.lineGroup) {
+      const cfg = getDongConfig(dong);
+      if (cfg.type === "corridor") return cfg.maxFloor;
+      return cfg.lines[lineGroup] || 15;
     }
 
     function buildRooms() {
-      const maxFloor = getMaxFloor();
+      const cfg = getDongConfig();
+      const maxFloor = getActiveMaxFloor();
       const floors = [];
       for (let f = maxFloor; f >= 1; f--) floors.push(f);
       if (!state.descFloors) floors.reverse();
 
       const rooms = [];
-      if (state.dong === "501") {
+      if (cfg.type === "corridor") {
+        // 복도식: 각 층 5호 -> 1호 역순
         for (const f of floors) {
-          for (let h = 1; h <= 5; h++) {
+          for (let h = 5; h >= 1; h--) {
             rooms.push({ ho: `${f}${String(h).padStart(2, "0")}`, desc: `복도식 · ${f}층` });
           }
         }
       } else {
-        const units = state.lineGroup === "12" ? [1, 2] : [3, 4];
+        // 1·2라인은 2호 -> 1호, 3·4라인은 4호 -> 3호 역순
+        const units = state.lineGroup === "12" ? [2, 1] : [4, 3];
         for (const f of floors) {
           for (const h of units) {
-            rooms.push({ ho: `${f}${String(h).padStart(2, "0")}`, desc: `${state.lineGroup === "12" ? "1·2라인" : "3·4라인"} · ${f}층` });
+            rooms.push({
+              ho: `${f}${String(h).padStart(2, "0")}`,
+              desc: `${state.lineGroup === "12" ? "1·2라인" : "3·4라인"} · ${f}층`
+            });
           }
         }
       }
@@ -408,8 +421,10 @@
     }
 
     function render() {
-      const isCorridor = state.dong === "501";
-      const maxFloor = getMaxFloor();
+      const cfg = getDongConfig();
+      const isCorridor = cfg.type === "corridor";
+      const maxFloor = getActiveMaxFloor();
+
       document.getElementById("dongSelect").value = state.dong;
       document.getElementById("dirBtn").textContent = state.descFloors
         ? `↓ ${maxFloor}층→1층`
@@ -540,12 +555,12 @@
         imgEl.src = dataUrl;
         imgEl.style.display = "block";
 
-        if (sharpness < SHARP_THRESHOLD) {
-          setStatus(`사진이 흐립니다 (선명도 ${sharpness.toFixed(1)}). 초점을 맞춘 뒤 다시 찍어주세요.`, true);
+        if (SHARP_THRESHOLD > 0 && sharpness < SHARP_THRESHOLD) {
+          setStatus(`사진이 흐립니다 (선명도 ${sharpness.toFixed(1)}). 다시 찍어주세요.`, true);
           return;
         }
 
-        setStatus("AI 인식 중입니다...");
+        setStatus(`AI 인식 중... (선명도 ${sharpness.toFixed(1)})`);
         const res = await fetch("/api/read-meter", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -564,9 +579,9 @@
         const digits = String(data.reading || "").replace(/[^\d]/g, "");
         if (digits) {
           document.getElementById("readingInput").value = digits;
-          setStatus(`인식 완료: ${digits} (틀리면 직접 수정하세요)`);
+          setStatus(`인식 완료: ${digits} (선명도 ${sharpness.toFixed(1)})`);
         } else {
-          setStatus("숫자를 확신할 수 없습니다. 가까이서 다시 찍어주세요.", true);
+          setStatus(`숫자를 확신할 수 없습니다 (선명도 ${sharpness.toFixed(1)}). 직접 입력해 주세요.`, true);
         }
       } catch {
         setStatus("사진 처리 또는 AI 연결에 실패했습니다. 다시 찍거나 직접 입력해 주세요.", true);
@@ -578,6 +593,7 @@
     document.getElementById("dongSelect").addEventListener("change", (e) => {
       stopCamera();
       state.dong = e.target.value;
+      state.lineGroup = "12";
       state.roomIdx = 0;
       state.meter = "heating";
       render();
@@ -662,10 +678,12 @@
         setStatus("");
       } else {
         const rooms = buildRooms();
-        if (state.roomIdx + 1 >= rooms.length && state.dong !== "501" && state.lineGroup === "12") {
+        const cfg = getDongConfig();
+        if (state.roomIdx + 1 >= rooms.length && cfg.type === "lines" && state.lineGroup === "12") {
           state.lineGroup = "34";
           state.roomIdx = 0;
-          setStatus(`1·2라인 완료! 3·4라인 ${getMaxFloor()}03호로 이동했습니다.`);
+          const nextFloor = getActiveMaxFloor(state.dong, "34");
+          setStatus(`1·2라인 완료! 3·4라인 ${nextFloor}04호로 이동했습니다.`);
         } else {
           state.roomIdx = (state.roomIdx + 1) % rooms.length;
           setStatus("");
