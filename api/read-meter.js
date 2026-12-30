@@ -1,6 +1,6 @@
 import { GoogleGenAI, Type } from '@google/genai'
 
-const MODEL = 'gemini-3.5-flash-lite'
+const MODEL = 'gemini-2.5-flash-lite'
 const METER_TYPES = ['난방', '온수', '냉수']
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_BASE64_LENGTH = 5 * 1024 * 1024
@@ -14,6 +14,11 @@ const buildPrompt = (meterType) => `이 사진은 아파트 ${meterType} 계량�
 export default async (req) => {
   if (req.method !== 'POST') {
     return Response.json({ error: 'POST 요청만 지원합니다.' }, { status: 405, headers: { Allow: 'POST' } })
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY
+  if (!apiKey) {
+    return Response.json({ error: 'GEMINI_API_KEY 환경변수가 설정되지 않았습니다.' }, { status: 500 })
   }
 
   const body = await req.json().catch(() => null)
@@ -30,8 +35,7 @@ export default async (req) => {
   }
 
   try {
-    // GEMINI_API_KEY 환경변수는 SDK가 자동으로 읽습니다.
-    const ai = new GoogleGenAI({})
+    const ai = new GoogleGenAI({ apiKey })
     const response = await ai.models.generateContent({
       model: MODEL,
       contents: [
@@ -44,18 +48,28 @@ export default async (req) => {
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
-          properties: { reading: { type: Type.STRING, description: '지침의 정수부 숫자. 읽을 수 없으면 빈 문자열' } },
+          properties: {
+            reading: { type: Type.STRING, description: '지침의 정수부 숫자. 읽을 수 없으면 빈 문자열' },
+          },
           required: ['reading'],
         },
       },
     })
 
-    const { reading } = JSON.parse(response.text)
-    // 화면에서 숫자 외 문자를 모두 지우므로, 소수부가 정수에 붙지 않도록 여기서 잘라냅니다.
-    const digits = String(reading ?? '').split('.')[0].replace(/\D/g, '')
+    let parsed = {}
+    try {
+      parsed = JSON.parse(response?.text || '{}')
+    } catch {
+      parsed = {}
+    }
+
+    const digits = String(parsed?.reading ?? '').split('.')[0].replace(/\D/g, '')
     return Response.json({ reading: digits })
   } catch (error) {
     console.error('계량기 인식 실패:', error)
-    return Response.json({ error: 'AI 인식에 실패했습니다.' }, { status: 502 })
+    return Response.json(
+      { error: 'AI 인식에 실패했습니다.', detail: error?.message || '알 수 없는 오류' },
+      { status: 502 }
+    )
   }
 }
