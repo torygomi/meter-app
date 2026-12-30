@@ -137,10 +137,10 @@
     }
     .guide {
       position: absolute;
-      left: 10%;
-      right: 10%;
-      top: 34%;
-      height: 30%;
+      left: 8%;
+      right: 8%;
+      top: 30%;
+      height: 38%;
       border: 3px dashed #facc15;
       border-radius: 8px;
       pointer-events: none;
@@ -312,7 +312,6 @@
     const STORAGE_KEY = "xphub_meter_records_v1";
     const MAX_SIDE = 960;
     const JPEG_QUALITY = 0.72;
-    const SHARP_THRESHOLD = 0; // 속도 우선: 클라이언트 흐림 차단 끄기 (필요 시 2.5로 변경)
 
     const DONG_CONFIG = {
       "501": { type: "corridor", maxFloor: 15 },
@@ -495,8 +494,7 @@
 
     async function prepareMeterImage(fileOrBlob) {
       const bitmap = await createImageBitmap(fileOrBlob, {
-        resizeWidth: MAX_SIDE,
-        resizeQuality: "medium"
+        imageOrientation: "from-image"
       }).catch(() => createImageBitmap(fileOrBlob));
 
       const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
@@ -611,10 +609,13 @@
     document.getElementById("stopCamBtn").addEventListener("click", () => { stopCamera(); render(); });
     document.getElementById("captureBtn").addEventListener("click", async () => {
       const video = document.getElementById("videoEl");
+      const vw = video.videoWidth || 960;
+      const vh = video.videoHeight || 540;
+      const scale = Math.min(1, MAX_SIDE / Math.max(vw, vh));
       const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth || 960;
-      canvas.height = video.videoHeight || 540;
-      canvas.getContext("2d").drawImage(video, 0, 0);
+      canvas.width = Math.round(vw * scale);
+      canvas.height = Math.round(vh * scale);
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
       stopCamera();
       canvas.toBlob(blob => blob && recognizeWithFunction(blob), "image/jpeg", 0.78);
     });
