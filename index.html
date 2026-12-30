@@ -195,7 +195,10 @@
     .status { min-height: 20px; text-align: center; font-size: 14px; color: #334155; font-weight: 700; }
     .status.err { color: var(--danger); }
 
-    .btn-save { background: var(--ok); color: #fff; padding: 14px; font-size: 19px; width: 100%; }
+    .move-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-step { background: #e2e8f0; color: #0f172a; padding: 13px 10px; font-size: 16px; }
+    .btn-step.primary { background: var(--primary); color: #fff; }
+
     .bottom-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .btn-list { background: #1e293b; color: #fff; padding: 14px 10px; font-size: 16px; }
     .btn-csv { background: #059669; color: #fff; padding: 14px 10px; font-size: 16px; }
@@ -277,12 +280,15 @@
       <input id="pickFileInput" type="file" accept="image/*" hidden />
 
       <div class="input-wrap">
-        <input id="readingInput" type="text" inputmode="numeric" placeholder="숫자 입력" />
+        <input id="readingInput" type="text" inputmode="numeric" placeholder="숫자 입력 (자동저장)" />
         <button id="clearReadingBtn" class="btn-clear" type="button">지우기</button>
       </div>
       <div id="statusText" class="status"></div>
 
-      <button id="saveNextBtn" class="btn-save" type="button">✓ 저장하고 다음으로</button>
+      <div class="move-bar">
+        <button id="prevMeterBtn" class="btn-step" type="button">◀ 이전 항목</button>
+        <button id="nextMeterBtn" class="btn-step primary" type="button">다음 항목/세대 ▶</button>
+      </div>
     </div>
 
     <div class="bottom-bar">
@@ -322,10 +328,11 @@
       "506": { type: "lines", lines: { "12": 15, "34": 15 } }
     };
 
+    const METER_ORDER = ["heating", "hot", "cold"];
     const METER_META = {
-      heating: { label: "1. 난방 계량기", name: "난방", next: "hot" },
-      hot:     { label: "2. 온수 계량기", name: "온수", next: "cold" },
-      cold:    { label: "3. 냉수 계량기", name: "냉수", next: null }
+      heating: { label: "1. 난방 계량기", name: "난방", torch: false, next: "hot",  prev: null },
+      hot:     { label: "2. 온수 계량기", name: "온수", torch: true,  next: "cold", prev: "heating" },
+      cold:    { label: "3. 냉수 계량기", name: "냉수", torch: true,  next: null,   prev: "hot" }
     };
 
     const state = {
@@ -350,6 +357,35 @@
       } catch {
         setStatus("브라우저 저장공간이 가득 찼습니다. 엑셀 저장 후 정리해 주세요.", true);
       }
+    }
+
+    function writeReadingRealtime(rawValue, meter = state.meter) {
+      const digits = String(rawValue || "").replace(/[^\d]/g, "");
+      const room = currentRoom();
+      const key = roomKey(room);
+      state.records[key] = state.records[key] || { dong: state.dong, ho: room.ho };
+      if (digits) {
+        state.records[key][meter] = digits;
+      } else {
+        delete state.records[key][meter];
+      }
+      saveRecords();
+      updateBadgesAndCount();
+      return digits;
+    }
+
+    function updateBadgesAndCount() {
+      const room = currentRoom();
+      const rec = state.records[roomKey(room)] || {};
+      for (const k of METER_ORDER) {
+        const tab = document.querySelector(`.tab[data-meter="${k}"]`);
+        const badge = document.getElementById(`badge-${k}`);
+        tab.classList.toggle("active", state.meter === k);
+        tab.classList.toggle("done", Boolean(rec[k]));
+        badge.textContent = rec[k] || "-";
+      }
+      const completedRooms = Object.values(state.records).filter(r => r.heating || r.hot || r.cold).length;
+      document.getElementById("savedCount").textContent = completedRooms;
     }
 
     function getDongConfig(dong = state.dong) {
@@ -409,7 +445,7 @@
 
     function setBusy(busy) {
       state.isReading = busy;
-      for (const id of ["guideCamBtn", "nativeCamBtn", "pickFileBtn", "captureBtn", "saveNextBtn"]) {
+      for (const id of ["guideCamBtn", "nativeCamBtn", "pickFileBtn", "captureBtn", "prevMeterBtn", "nextMeterBtn"]) {
         const el = document.getElementById(id);
         if (el) el.disabled = busy;
       }
@@ -433,16 +469,8 @@
       document.getElementById("roomTitle").innerHTML = `${room.ho}호<span class="room-sub">${room.desc}</span>`;
 
       const rec = state.records[roomKey(room)] || {};
-      for (const k of ["heating", "hot", "cold"]) {
-        const tab = document.querySelector(`.tab[data-meter="${k}"]`);
-        const badge = document.getElementById(`badge-${k}`);
-        tab.classList.toggle("active", state.meter === k);
-        tab.classList.toggle("done", Boolean(rec[k]));
-        badge.textContent = rec[k] || "-";
-      }
-
       const meta = METER_META[state.meter];
-      document.getElementById("meterTag").textContent = meta.label;
+      document.getElementById("meterTag").textContent = meta.torch ? `${meta.label} · 플래시 자동` : meta.label;
       document.getElementById("readingInput").value = rec[state.meter] || "";
 
       const imgEl = document.getElementById("imgEl");
@@ -455,13 +483,15 @@
         }
       }
 
-      const completedRooms = Object.values(state.records).filter(r => r.heating || r.hot || r.cold).length;
-      document.getElementById("savedCount").textContent = completedRooms;
+      updateBadgesAndCount();
     }
 
     function stopCamera() {
       if (state.stream) {
-        state.stream.getTracks().forEach(t => t.stop());
+        state.stream.getTracks().forEach(t => {
+          try { t.applyConstraints?.({ advanced: [{ torch: false }] }); } catch {}
+          t.stop();
+        });
         state.stream = null;
       }
       document.getElementById("videoEl").style.display = "none";
@@ -470,14 +500,28 @@
       document.getElementById("stopCamBtn").style.display = "none";
     }
 
+    async function applyTorchIfNeeded(stream, wantTorch) {
+      const track = stream.getVideoTracks?.()[0];
+      if (!track?.applyConstraints) return false;
+      try {
+        await track.applyConstraints({ advanced: [{ torch: wantTorch }] });
+        return wantTorch;
+      } catch {
+        return false;
+      }
+    }
+
     async function startGuideCamera() {
       stopCamera();
+      const wantTorch = Boolean(METER_META[state.meter]?.torch);
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: "environment" } },
           audio: false
         });
         state.stream = stream;
+        const torchOn = await applyTorchIfNeeded(stream, wantTorch);
+
         const video = document.getElementById("videoEl");
         video.srcObject = stream;
         video.style.display = "block";
@@ -485,7 +529,14 @@
         document.getElementById("guideBox").style.display = "block";
         document.getElementById("captureBtn").style.display = "block";
         document.getElementById("stopCamBtn").style.display = "block";
-        setStatus("노란 가이드 안에 숫자를 맞추고 촬영을 누르세요.");
+
+        if (wantTorch && !torchOn) {
+          setStatus("이 기기는 플래시 자동 제어를 막아둡니다. 기본카메라 플래시를 켜 주세요.", true);
+        } else if (torchOn) {
+          setStatus("플래시 자동 켜짐 · 노란 가이드 안에 숫자를 맞추세요.");
+        } else {
+          setStatus("노란 가이드 안에 숫자를 맞추고 촬영을 누르세요.");
+        }
       } catch {
         setStatus("가이드 카메라 권한이 차단되었습니다. 기본카메라를 사용해 주세요.", true);
         document.getElementById("nativeCamInput").click();
@@ -518,8 +569,9 @@
 
     async function recognizeWithFunction(fileOrBlob) {
       if (state.isReading) return;
+      const targetMeter = state.meter;
       setBusy(true);
-      setStatus("AI 인식 중입니다...");
+      setStatus("AI 인식 중...");
 
       try {
         const { dataUrl, imageBase64, mimeType } = await prepareMeterImage(fileOrBlob);
@@ -535,7 +587,7 @@
           body: JSON.stringify({
             imageBase64,
             mimeType,
-            meterType: METER_META[state.meter].name
+            meterType: METER_META[targetMeter].name
           })
         });
         const data = await res.json().catch(() => ({}));
@@ -546,8 +598,11 @@
 
         const digits = String(data.reading || "").replace(/[^\d]/g, "");
         if (digits) {
-          document.getElementById("readingInput").value = digits;
-          setStatus(`인식 완료: ${digits} (틀리면 직접 수정하세요)`);
+          writeReadingRealtime(digits, targetMeter);
+          if (state.meter === targetMeter) {
+            document.getElementById("readingInput").value = digits;
+          }
+          setStatus(`인식 및 자동저장 완료: ${digits} (틀리면 바로 수정)`);
         } else {
           setStatus("숫자를 확신할 수 없습니다. 다시 찍거나 직접 입력해 주세요.", true);
         }
@@ -557,6 +612,12 @@
         setBusy(false);
       }
     }
+
+    document.getElementById("readingInput").addEventListener("input", (e) => {
+      const cleaned = writeReadingRealtime(e.target.value);
+      if (e.target.value !== cleaned) e.target.value = cleaned;
+      setStatus(cleaned ? `실시간 저장됨: ${cleaned}` : "삭제됨 (실시간 저장)");
+    });
 
     document.getElementById("dongSelect").addEventListener("change", (e) => {
       stopCamera();
@@ -632,17 +693,28 @@
 
     document.getElementById("clearReadingBtn").addEventListener("click", () => {
       document.getElementById("readingInput").value = "";
+      writeReadingRealtime("");
+      setStatus("삭제됨 (실시간 저장)");
       document.getElementById("readingInput").focus();
     });
 
-    document.getElementById("saveNextBtn").addEventListener("click", () => {
-      const val = document.getElementById("readingInput").value.trim();
-      const room = currentRoom();
-      const key = roomKey(room);
-      state.records[key] = state.records[key] || { dong: state.dong, ho: room.ho };
-      if (val) state.records[key][state.meter] = val;
-      saveRecords();
+    document.getElementById("prevMeterBtn").addEventListener("click", () => {
+      stopCamera();
+      const prevMeter = METER_META[state.meter].prev;
+      if (prevMeter) {
+        state.meter = prevMeter;
+        setStatus("");
+      } else {
+        const rooms = buildRooms();
+        state.roomIdx = (state.roomIdx - 1 + rooms.length) % rooms.length;
+        state.meter = "cold";
+        setStatus("");
+      }
+      render();
+    });
 
+    document.getElementById("nextMeterBtn").addEventListener("click", () => {
+      stopCamera();
       const nextMeter = METER_META[state.meter].next;
       if (nextMeter) {
         state.meter = nextMeter;
