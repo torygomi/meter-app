@@ -5,7 +5,7 @@ const METER_TYPES = ['난방', '온수', '냉수', '전기']
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_BASE64_LENGTH = 5 * 1024 * 1024
 
-const buildPrompt = (meterType) => `이 사진은 아파트 ${meterType} 계량기입니다. 누적 사용량 표시창의 현재 지침을 읽으세요.
+const buildPrompt = (meterType) => `이 사진은 아파트 ${meterType} 계량기입니다. 사진이 가로, 세로, 또는 약간 기울어져 있어도 숫자가 바르게 보이도록 읽은 뒤 누적 사용량 표시창의 현재 지침을 읽으세요.
 - 정수부만 읽으세요. 소수점 아래 숫자와, 소수 자리를 나타내는 빨간색 숫자나 빨간 테두리 안의 숫자는 제외하세요.
 - 앞자리의 0도 보이는 그대로 포함하세요.
 - 기물번호(일련번호), 제조연월, 유량 규격, 온도 등 지침이 아닌 숫자는 무시하세요.
