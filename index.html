@@ -103,6 +103,7 @@
     .modal-box { background: #fff; width: 100%; max-width: 540px; max-height: 86dvh; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
     .btn-roll { background: #d97706; color: #fff; padding: 8px 10px; font-size: 13px; }
     .btn-csv-sm { background: #334155; color: #fff; padding: 8px 10px; font-size: 13px; }
+    .btn-wipe { background: var(--danger); color: #fff; padding: 8px 10px; font-size: 13px; }
     .list-scroll { overflow: auto; flex: 1; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
     th, td { border: 1px solid #cbd5e1; padding: 5px; text-align: center; }
@@ -182,8 +183,9 @@
     <div class="modal-box">
       <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
         <strong>검침 내역</strong>
-        <div class="row">
+        <div class="row" style="flex-wrap:wrap;">
           <button id="importPrevCsvBtn" class="btn-csv-sm" type="button">전월 파일</button>
+          <button id="clearPhotosBtn" class="btn-wipe" type="button">사진 비우기</button>
           <button id="rolloverBtn" class="btn-roll" type="button">이번달→전월 승격</button>
           <button id="closeListBtn" class="nav-btn" type="button">닫기</button>
         </div>
@@ -201,6 +203,8 @@
     const RECORDS_KEY = "xphub_meter_records_v1";
     const PREV_KEY = "xphub_prev_readings_v1";
     const PREV_FILE_URL = "./prev-nov.json";
+    const PHOTO_DB_NAME = "xphub_meter_photos_v1";
+    const PHOTO_STORE = "photos";
     const MAX_SIDE = 960;
     const JPEG_QUALITY = 0.72;
     const DARK_LUMA_THRESHOLD = 55;
@@ -228,9 +232,53 @@
       dong: "501", lineGroup: "12", descFloors: true, roomIdx: 0, meter: "heating",
       torchMode: "auto", torchSupported: null, torchActive: false, darkSince: null, lumaTimer: null, lumaCanvas: null,
       records: loadJson(RECORDS_KEY, {}), prevReadings: loadJson(PREV_KEY, {}),
-      stream: null, isReading: false,
-      previews: {} // 세대·항목별 사진 분리 저장 ("501-1505-heating" 등)
+      stream: null, isReading: false, renderSeq: 0
     };
+
+    function openPhotoDb() {
+      return new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) return reject(new Error("IndexedDB 미지원"));
+        const req = indexedDB.open(PHOTO_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains(PHOTO_STORE)) {
+            req.result.createObjectStore(PHOTO_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function savePhoto(key, dataUrl) {
+      const db = await openPhotoDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(PHOTO_STORE, "readwrite");
+        tx.objectStore(PHOTO_STORE).put(dataUrl, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+    async function loadPhoto(key) {
+      try {
+        const db = await openPhotoDb();
+        return await new Promise((resolve) => {
+          const tx = db.transaction(PHOTO_STORE, "readonly");
+          const req = tx.objectStore(PHOTO_STORE).get(key);
+          req.onsuccess = () => resolve(req.result || "");
+          req.onerror = () => resolve("");
+        });
+      } catch {
+        return "";
+      }
+    }
+    async function clearAllPhotos() {
+      const db = await openPhotoDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(PHOTO_STORE, "readwrite");
+        tx.objectStore(PHOTO_STORE).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
 
     function loadJson(key, fallback) {
       try { return JSON.parse(localStorage.getItem(key) || "null") || fallback; } catch { return fallback; }
@@ -247,7 +295,7 @@
         if (data && typeof data === "object") {
           state.prevReadings = data;
           savePrevReadings();
-          render();
+          await render();
           setStatus(`전월 기준 ${Object.keys(data).length}세대 로드됨`);
         }
       } catch {}
@@ -273,7 +321,7 @@
     }
     function currentRoom() { const r = buildRooms(); state.roomIdx = ((state.roomIdx % r.length) + r.length) % r.length; return r[state.roomIdx]; }
     function roomKey(room = currentRoom()) { return `${state.dong}-${room.ho}`; }
-    function previewKey(key = roomKey(), meter = state.meter) { return `${key}-${meter}`; }
+    function photoKey(key = roomKey(), meter = state.meter) { return `${key}-${meter}`; }
 
     function isMeterOveruse(key, meter, currentVal) {
       const cur = Number(currentVal), prev = state.prevReadings?.[key]?.[meter];
@@ -323,7 +371,9 @@
       else if (state.torchMode === "off") { btn.textContent = "⚡ 끔"; btn.classList.add("off"); }
       else { btn.textContent = state.torchActive ? "⚡ 자동(ON)" : "⚡ 자동"; }
     }
-    function render() {
+
+    async function render() {
+      const seq = ++state.renderSeq;
       const cfg = getDongConfig(), isCorridor = cfg.type === "corridor", maxFloor = getActiveMaxFloor();
       document.getElementById("dongSelect").value = state.dong;
       document.getElementById("dirBtn").textContent = state.descFloors ? `↓ ${maxFloor}층→1층` : `↑ 1층→${maxFloor}층`;
@@ -338,8 +388,11 @@
       document.getElementById("meterTag").textContent = `${meta.label} · ${torchHint}`;
       document.getElementById("readingInput").value = rec[state.meter] || "";
 
+      const pKey = photoKey(key, state.meter);
+      const savedImg = await loadPhoto(pKey);
+      if (seq !== state.renderSeq) return;
+
       const imgEl = document.getElementById("imgEl");
-      const savedImg = state.previews[previewKey(key, state.meter)] || "";
       if (document.getElementById("videoEl").style.display === "none") {
         if (savedImg) { imgEl.src = savedImg; imgEl.style.display = "block"; }
         else { imgEl.removeAttribute("src"); imgEl.style.display = "none"; }
@@ -375,7 +428,9 @@
       if (caps && "torch" in caps && !caps.torch) { state.torchSupported = false; state.torchActive = false; renderTorchButton(); return false; }
       try {
         await track.applyConstraints({ advanced: [{ torch: Boolean(enabled) }] });
-        state.torchSupported = true; state.torchActive = Boolean(enabled); renderTorchButton(); return Boolean(enabled);
+        const settings = track.getSettings?.() || {};
+        const actualOn = typeof settings.torch === "boolean" ? settings.torch : Boolean(enabled);
+        state.torchSupported = true; state.torchActive = actualOn; renderTorchButton(); return actualOn;
       } catch { state.torchSupported = false; state.torchActive = false; renderTorchButton(); return false; }
     }
     function startLumaMonitor(stream, video) {
@@ -388,7 +443,7 @@
         if (luma < (defaultWant ? DARK_LUMA_THRESHOLD + 15 : DARK_LUMA_THRESHOLD)) {
           if (!state.darkSince) state.darkSince = Date.now();
           if (!state.torchActive && Date.now() - state.darkSince >= DARK_HOLD_MS) {
-            if (await applyTorchConstraint(stream, true)) { setStatus("어두운 환경 감지 · 플래시 자동 켜짐"); render(); }
+            if (await applyTorchConstraint(stream, true)) { setStatus("어두운 환경 감지 · 플래시 자동 켜짐"); renderTorchButton(); }
           }
         } else state.darkSince = null;
       }, LUMA_POLL_MS);
@@ -406,7 +461,6 @@
         const torchOn = await applyTorchConstraint(stream, initialTorch);
         if (state.torchMode === "auto") startLumaMonitor(stream, video);
         setStatus(torchOn ? "플래시 켜짐 · 노란 가이드 안에 숫자를 맞추세요." : "노란 가이드 안에 숫자를 맞추고 촬영을 누르세요.");
-        render();
       } catch {
         setStatus("가이드 카메라 권한이 차단되었습니다. 기본카메라를 사용해 주세요.", true);
       }
@@ -424,11 +478,11 @@
     }
     async function recognizeWithFunction(fileOrBlob) {
       if (state.isReading) return;
-      const targetMeter = state.meter, targetKey = roomKey(), pKey = previewKey(targetKey, targetMeter);
+      const targetMeter = state.meter, targetKey = roomKey(), pKey = photoKey(targetKey, targetMeter);
       setBusy(true); setStatus("AI 인식 중...");
       try {
         const { dataUrl, imageBase64, mimeType } = await prepareMeterImage(fileOrBlob);
-        state.previews[pKey] = dataUrl;
+        await savePhoto(pKey, dataUrl);
         if (state.meter === targetMeter && roomKey() === targetKey) {
           const imgEl = document.getElementById("imgEl"); imgEl.src = dataUrl; imgEl.style.display = "block";
         }
@@ -456,7 +510,7 @@
         else if (state.torchMode === "off") { stopLumaMonitor(); await applyTorchConstraint(state.stream, false); }
         else { await applyTorchConstraint(state.stream, Boolean(METER_META[state.meter]?.torch)); startLumaMonitor(state.stream, document.getElementById("videoEl")); }
       }
-      render();
+      renderTorchButton();
     });
     document.getElementById("readingInput").addEventListener("input", (e) => {
       const cleaned = writeReadingRealtime(e.target.value);
@@ -471,11 +525,10 @@
     document.getElementById("prevRoomBtn").addEventListener("click", () => { stopCamera(); state.roomIdx -= 1; state.meter = "heating"; render(); });
     document.getElementById("nextRoomBtn").addEventListener("click", () => { stopCamera(); state.roomIdx += 1; state.meter = "heating"; render(); });
 
-    // 난방/온수/냉수 탭 클릭 시 해당 항목 사진만 분리하고 바로 가이드 촬영 시작
     document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", () => {
+      stopCamera();
       state.meter = btn.dataset.meter;
       render();
-      startGuideCamera();
     }));
 
     document.getElementById("guideCamBtn").addEventListener("click", startGuideCamera);
@@ -497,12 +550,13 @@
     document.getElementById("clearReadingBtn").addEventListener("click", () => { document.getElementById("readingInput").value = ""; writeReadingRealtime(""); setStatus("삭제됨"); });
 
     document.getElementById("prevMeterBtn").addEventListener("click", () => {
+      stopCamera();
       const prev = METER_META[state.meter].prev;
       if (prev) state.meter = prev; else { state.roomIdx -= 1; state.meter = "cold"; }
       render();
-      startGuideCamera();
     });
     document.getElementById("nextMeterBtn").addEventListener("click", () => {
+      stopCamera();
       const next = METER_META[state.meter].next;
       if (next) state.meter = next;
       else {
@@ -512,7 +566,6 @@
         state.meter = "heating";
       }
       render();
-      startGuideCamera();
     });
 
     function renderListModal() {
@@ -527,20 +580,31 @@
     }
     document.getElementById("openListBtn").addEventListener("click", () => { renderListModal(); document.getElementById("listModal").classList.add("open"); });
     document.getElementById("closeListBtn").addEventListener("click", () => document.getElementById("listModal").classList.remove("open"));
-    document.getElementById("rolloverBtn").addEventListener("click", () => {
+
+    document.getElementById("clearPhotosBtn").addEventListener("click", async () => {
+      if (!confirm("저장된 검침 사진을 모두 삭제해 핸드폰 용량을 확보할까요? (숫자 내역은 유지됩니다)")) return;
+      await clearAllPhotos();
+      await render();
+      setStatus("저장된 사진이 모두 삭제되었습니다.");
+    });
+
+    document.getElementById("rolloverBtn").addEventListener("click", async () => {
       const entries = Object.entries(state.records);
       if (!entries.length) return alert("승격할 이번달 검침 내역이 없습니다.");
-      if (!confirm("이번달 검침값을 다음 달 전월 기준으로 저장하고, 기존 기준 및 이번달 입력을 비울까요?")) return;
+      if (!confirm("이번달 검침값을 다음 달 전월 기준으로 저장하고, 기존 기준·이번달 입력·저장된 사진을 모두 지울까요?")) return;
       const nextPrev = {};
       for (const [key, r] of entries) {
         const item = {};
         for (const m of METER_ORDER) if (r[m] !== undefined && r[m] !== "") item[m] = Number(r[m]);
         if (Object.keys(item).length) nextPrev[key] = item;
       }
-      state.prevReadings = nextPrev; state.records = {}; state.previews = {};
-      savePrevReadings(); saveRecords(); renderListModal(); render();
-      setStatus("이번달 검침값이 전월 기준으로 승격되었습니다.");
+      state.prevReadings = nextPrev; state.records = {};
+      savePrevReadings(); saveRecords();
+      await clearAllPhotos();
+      renderListModal(); await render();
+      setStatus("전월 승격 및 사진 정리 완료");
     });
+
     document.getElementById("importPrevCsvBtn").addEventListener("click", () => document.getElementById("prevCsvInput").click());
     document.getElementById("prevCsvInput").addEventListener("change", async (e) => {
       const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
@@ -556,7 +620,7 @@
         }
         state.prevReadings = nextPrev;
       }
-      savePrevReadings(); renderListModal(); render();
+      savePrevReadings(); renderListModal(); await render();
       setStatus(`전월 기준 ${Object.keys(state.prevReadings).length}세대 반영 완료`);
     });
     document.getElementById("exportCsvBtn").addEventListener("click", () => {
