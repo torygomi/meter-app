@@ -1,7 +1,7 @@
 import { GoogleGenAI, Type } from '@google/genai'
 
 const MODEL = 'gemini-3.5-flash-lite'
-const METER_TYPES = ['난방', '온수', '냉수']
+const METER_TYPES = ['난방', '온수', '냉수', '전기']
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_BASE64_LENGTH = 5 * 1024 * 1024
 
@@ -105,9 +105,15 @@ export default async function handler(req, res) {
     return sendJson(res, 200, { reading: digits })
   } catch (error) {
     console.error('계량기 인식 실패:', error)
-    return sendJson(res, 502, {
-      error: 'AI 인식에 실패했습니다.',
-      detail: error?.message || '알 수 없는 오류',
-    })
+    const msg = error?.message || '알 수 없는 오류'
+    const isQuota = error?.status === 429 || /429|RESOURCE_EXHAUSTED|quota/i.test(msg)
+    return sendJson(
+      res,
+      isQuota ? 429 : 502,
+      {
+        error: isQuota ? '요청 한도를 초과했습니다. 잠시 후 다시 시도하세요.' : 'AI 인식에 실패했습니다.',
+        detail: msg,
+      }
+    )
   }
 }
