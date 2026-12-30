@@ -1,0 +1,8 @@
+{
+  "name": "xphub-meter-reading",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@google/genai": "^3.12.0"
+  }
+}
