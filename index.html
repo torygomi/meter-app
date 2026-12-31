@@ -112,8 +112,8 @@
       background: #000;
       border-radius: 10px;
       overflow: hidden;
-      min-height: 220px;
-      max-height: 320px;
+      min-height: 240px;
+      max-height: 360px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -121,7 +121,7 @@
     .preview-box img, .preview-box video {
       width: 100%;
       height: 100%;
-      max-height: 320px;
+      max-height: 360px;
       object-fit: contain;
     }
     .tag {
@@ -407,8 +407,8 @@
       "https://raw.githubusercontent.com/torygomi/meter-app/main/prev-nov.json",
       "./meter-app/prev-nov.json"
     ];
-    const MAX_SIDE = 960;
-    const JPEG_QUALITY = 0.72;
+    const MAX_SIDE = 1600;
+    const JPEG_QUALITY = 0.86;
 
     const DONG_CONFIG = {
       "501": { type: "corridor", maxFloor: 15 },
@@ -425,10 +425,10 @@
         label: "1. 난방 계량기",
         name: "난방",
         torch: false,
-        previewBrightness: 1.15,
+        previewFilter: "none",
         exposureGain: 1.0,
-        constantBrightness: 1.45,
-        contrast: 1.18,
+        constantBrightness: 1.15,
+        contrast: 1.05,
         next: "hot",
         prev: null
       },
@@ -436,10 +436,10 @@
         label: "2. 온수 계량기",
         name: "온수",
         torch: true,
-        previewBrightness: 1.25,
+        previewFilter: "none",
         exposureGain: 1.0,
-        constantBrightness: 1.08,
-        contrast: 1.1,
+        constantBrightness: 1.0,
+        contrast: 1.03,
         next: "cold",
         prev: "heating"
       },
@@ -447,10 +447,10 @@
         label: "3. 냉수 계량기",
         name: "냉수",
         torch: true,
-        previewBrightness: 1.25,
+        previewFilter: "none",
         exposureGain: 1.0,
-        constantBrightness: 1.05,
-        contrast: 1.08,
+        constantBrightness: 1.0,
+        contrast: 1.03,
         next: null,
         prev: "hot"
       }
@@ -847,6 +847,7 @@
       const caps = track.getCapabilities?.() || {};
       if (caps.focusMode?.includes("continuous")) advanced.push({ focusMode: "continuous" });
       if (caps.exposureMode?.includes("continuous")) advanced.push({ exposureMode: "continuous" });
+      if (caps.whiteBalanceMode?.includes("continuous")) advanced.push({ whiteBalanceMode: "continuous" });
       if (advanced.length) {
         await track.applyConstraints({ advanced }).catch(() => {});
       }
@@ -860,42 +861,95 @@
       }
     }
 
-    async function startGuideCamera() {
-      stopCamera();
-      const meta = METER_META[state.meter];
-      const wantTorch = Boolean(meta?.torch);
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+    async function requestHighResStream() {
+      const attempts = [
+        {
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920, min: 1280 },
+            height: { ideal: 1080, min: 720 }
+          },
+          audio: false
+        },
+        {
           video: {
             facingMode: { ideal: "environment" },
             width: { ideal: 1280 },
             height: { ideal: 720 }
           },
           audio: false
-        });
+        },
+        {
+          video: { facingMode: { ideal: "environment" } },
+          audio: false
+        }
+      ];
+
+      let lastErr;
+      for (const constraints of attempts) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr;
+    }
+
+    async function startGuideCamera() {
+      stopCamera();
+      const meta = METER_META[state.meter];
+      const wantTorch = Boolean(meta?.torch);
+      try {
+        const stream = await requestHighResStream();
         state.stream = stream;
         const torchOn = await applyCameraEnhancements(stream, wantTorch);
 
         const video = document.getElementById("videoEl");
         video.srcObject = stream;
-        video.style.filter = `brightness(${meta?.previewBrightness || 1.15}) contrast(${meta?.contrast || 1.08})`;
+        video.style.filter = meta?.previewFilter || "none";
         video.style.display = "block";
         document.getElementById("imgEl").style.display = "none";
         document.getElementById("guideBox").style.display = "block";
         document.getElementById("captureBtn").style.display = "block";
         document.getElementById("stopCamBtn").style.display = "block";
 
+        const settings = stream.getVideoTracks?.()[0]?.getSettings?.() || {};
+        const resText = settings.width && settings.height ? ` (${settings.width}x${settings.height})` : "";
+
         if (wantTorch && !torchOn) {
-          setStatus("이 기기는 플래시 자동 제어를 막아둡니다. 기본카메라 플래시를 켜 주세요.", true);
+          setStatus(`플래시 자동 제어 미지원${resText}. 화면을 탭해 초점을 맞추거나 기본카메라를 쓰세요.`, true);
         } else if (torchOn) {
-          setStatus("플래시 자동 켜짐 · 노란 가이드 안에 숫자를 맞추세요.");
+          setStatus(`플래시 켜짐${resText} · 화면 탭으로 재초점 · 가이드 안에 맞추세요.`);
         } else {
-          setStatus("난방 감도 유지 + 프리뷰 보정 · 노란 가이드 안에 맞추세요.");
+          setStatus(`고해상도 프리뷰${resText} · 화면 탭으로 재초점 · 가이드 안에 맞추세요.`);
         }
       } catch {
         setStatus("가이드 카메라 권한이 차단되었습니다. 기본카메라를 사용해 주세요.", true);
         document.getElementById("nativeCamInput").click();
       }
+    }
+
+    async function triggerTapFocus(e) {
+      const track = state.stream?.getVideoTracks?.()[0];
+      if (!track?.applyConstraints) return;
+      const video = document.getElementById("videoEl");
+      const rect = video.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+
+      const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+      const caps = track.getCapabilities?.() || {};
+
+      try {
+        if (caps.focusMode?.includes("manual")) {
+          await track.applyConstraints({ advanced: [{ focusMode: "manual", pointsOfInterest: [{ x, y }] }] });
+        }
+        if (caps.focusMode?.includes("continuous")) {
+          await track.applyConstraints({ advanced: [{ focusMode: "continuous", pointsOfInterest: [{ x, y }] }] });
+        }
+        setStatus("초점 재조정 시도 중...");
+      } catch {}
     }
 
     async function prepareMeterImage(fileOrBlob, meter = state.meter) {
@@ -916,7 +970,7 @@
       const brightness = meter === "heating"
         ? meta.exposureGain * meta.constantBrightness
         : meta.exposureGain;
-      ctx.filter = `brightness(${brightness}) contrast(${meta.contrast || 1.05})`;
+      ctx.filter = `brightness(${brightness}) contrast(${meta.contrast || 1.03})`;
       ctx.drawImage(bitmap, 0, 0, width, height);
       bitmap.close?.();
 
@@ -980,6 +1034,8 @@
       }
     }
 
+    document.getElementById("videoEl").addEventListener("click", triggerTapFocus);
+
     document.getElementById("readingInput").addEventListener("input", (e) => {
       const cleaned = writeReadingRealtime(e.target.value);
       if (e.target.value !== cleaned) e.target.value = cleaned;
@@ -1037,15 +1093,15 @@
     document.getElementById("stopCamBtn").addEventListener("click", () => { stopCamera(); render(); });
     document.getElementById("captureBtn").addEventListener("click", async () => {
       const video = document.getElementById("videoEl");
-      const vw = video.videoWidth || 960;
-      const vh = video.videoHeight || 540;
+      const vw = video.videoWidth || 1280;
+      const vh = video.videoHeight || 720;
       const scale = Math.min(1, MAX_SIDE / Math.max(vw, vh));
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(vw * scale);
       canvas.height = Math.round(vh * scale);
       canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
       stopCamera();
-      canvas.toBlob(blob => blob && recognizeWithFunction(blob), "image/jpeg", 0.78);
+      canvas.toBlob(blob => blob && recognizeWithFunction(blob), "image/jpeg", JPEG_QUALITY);
     });
 
     document.getElementById("nativeCamBtn").addEventListener("click", () => document.getElementById("nativeCamInput").click());
