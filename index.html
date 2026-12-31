@@ -2,700 +2,368 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>스마트 계량기 검침 (XpHUB)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>수도·난방 검침 자동 촬영</title>
   <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --surface: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --primary: #2563eb;
-      --accent: #f59e0b;
-      --ok: #16a34a;
-      --danger: #dc2626;
-    }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body {
+    * { box-sizing: border-box; }
+    body {
       margin: 0;
-      padding: 0;
-      min-height: 100dvh;
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
     }
     .app {
       max-width: 540px;
       margin: 0 auto;
-      min-height: 100dvh;
-      display: flex;
-      flex-direction: column;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-      padding: 8px;
+      margin-bottom: 12px;
     }
-    .panel { background: var(--card); color: #fff; border-radius: 12px; padding: 7px 8px; }
-    .row { display: flex; gap: 6px; align-items: center; }
-    .row + .row { margin-top: 6px; }
-    select, button, input { font-family: inherit; border-radius: 10px; border: 0; font-weight: 700; }
-    select { background: #334155; color: #fff; padding: 5px 8px; font-size: 13px; }
-    .line-btn { flex: 1; padding: 6px 6px; font-size: 13px; background: #334155; color: #e2e8f0; }
-    .line-btn.active { background: var(--accent); color: #0f172a; }
-    .nav-btn { padding: 8px 10px; font-size: 14px; background: #334155; color: #fff; white-space: nowrap; }
-    #dirBtn { padding: 5px 8px; font-size: 12px; }
-    .room-label { flex: 1; text-align: center; font-size: 20px; line-height: 1.15; }
-    .room-sub { display: block; font-size: 12px; color: #cbd5e1; font-weight: 500; }
-
-    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-    .tab {
-      background: #f8fafc; border: 2px solid #cbd5e1; padding: 8px 4px; font-size: 15px;
-      display: flex; justify-content: center; align-items: center; gap: 4px;
+    .tab-btn {
+      padding: 14px 8px;
+      font-size: 17px;
+      font-weight: 700;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      cursor: pointer;
     }
-    .tab.active { border-color: var(--primary); background: #eff6ff; }
-    .badge { background: #e2e8f0; color: #0f172a; padding: 2px 6px; border-radius: 999px; font-size: 12px; }
-    .tab.done .badge { background: #dcfce7; color: #166534; }
-    .tab.over { border-color: var(--danger); background: #fef2f2; }
-
-    .stage { background: var(--surface); border-radius: 14px; padding: 8px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
-    .preview-box {
-      position: relative; background: #000; border-radius: 10px; overflow: hidden;
-      min-height: 220px; max-height: 310px; display: flex; align-items: center; justify-content: center;
+    .tab-btn.active {
+      border: 2px solid #d92d20;
+      background: #fef2f2;
+      color: #b42318;
     }
-    .preview-box img, .preview-box video { width: 100%; height: 100%; max-height: 310px; object-fit: contain; }
-    .tag { position: absolute; top: 8px; left: 8px; background: rgba(15, 23, 42, 0.85); color: #fff; padding: 5px 10px; border-radius: 8px; font-size: 13px; z-index: 2; }
-    .guide { position: absolute; left: 8%; right: 8%; top: 30%; height: 38%; border: 3px dashed #facc15; border-radius: 8px; pointer-events: none; z-index: 2; }
-    .cam-actions { display: grid; grid-template-columns: 1.35fr 0.9fr 0.9fr 0.95fr; gap: 6px; }
-    .btn-guide { background: var(--accent); color: #0f172a; padding: 11px 6px; font-size: 14px; }
-    .btn-torch { background: #0f172a; color: #f8fafc; border: 1px solid #475569; padding: 11px 6px; font-size: 13px; white-space: nowrap; }
-    .btn-torch.on { background: #fef08a; color: #0f172a; border-color: #eab308; }
-    .btn-torch.off { background: #334155; color: #cbd5e1; }
-    .btn-cam { background: #334155; color: #fff; padding: 11px 6px; font-size: 13px; }
-    .btn-capture {
-      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 3;
-      background: #facc15; color: #0f172a; padding: 12px 22px; font-size: 17px; box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    .stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #000000;
+      border-radius: 12px;
+      overflow: hidden;
     }
-    .btn-stop { position: absolute; top: 8px; right: 8px; z-index: 3; background: rgba(15,23,42,0.85); color: #fff; padding: 6px 10px; font-size: 13px; }
-
-    .compare-bar {
-      display: flex; justify-content: space-between; align-items: center;
-      font-size: 17px; font-weight: 800; color: #0f172a;
-      background: #f1f5f9; border-radius: 10px; padding: 7px 10px; gap: 8px;
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
-    .over-flag { background: var(--danger); color: #fff; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 800; white-space: nowrap; }
-
-    .input-wrap { display: flex; gap: 6px; align-items: center; border: 2px solid #0f172a; border-radius: 12px; padding: 6px 8px; background: #f8fafc; }
-    .input-wrap input { flex: 1; width: 100%; font-size: 30px; letter-spacing: 2px; padding: 4px 8px; background: transparent; color: #0f172a; text-align: center; }
-    .btn-clear { background: #fee2e2; color: var(--danger); padding: 12px 14px; font-size: 16px; }
-    .status { min-height: 20px; text-align: center; font-size: 14px; color: #334155; font-weight: 700; }
-    .status.err { color: var(--danger); }
-
-    .move-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .btn-step { background: #e2e8f0; color: #0f172a; padding: 8px 8px; font-size: 14px; }
-    .btn-step.primary { background: var(--primary); color: #fff; }
-
-    .bottom-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .btn-list { background: #1e293b; color: #fff; padding: 13px 10px; font-size: 15px; }
-    .btn-csv { background: #059669; color: #fff; padding: 13px 10px; font-size: 15px; }
-    button:disabled { opacity: 0.55; }
-
-    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; padding: 12px; z-index: 50; }
-    .modal.open { display: flex; }
-    .modal-box { background: #fff; width: 100%; max-width: 540px; max-height: 86dvh; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-    .modal-meta { font-size: 12px; color: var(--muted); font-weight: 600; margin-top: -4px; }
-    .btn-roll { background: #d97706; color: #fff; padding: 8px 10px; font-size: 13px; }
-    .btn-csv-sm { background: #334155; color: #fff; padding: 8px 10px; font-size: 13px; }
-    .btn-wipe { background: var(--danger); color: #fff; padding: 8px 10px; font-size: 13px; }
-    .list-scroll { overflow: auto; flex: 1; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { border: 1px solid #cbd5e1; padding: 5px; text-align: center; }
-    th { background: #f1f5f9; }
-    .td-over { color: var(--danger); font-weight: 800; background: #fef2f2; }
+    .roi-box {
+      position: absolute;
+      border: 3px solid #ef4444;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    .status {
+      margin-top: 10px;
+      font-size: 14px;
+      color: #334155;
+    }
+    .panel {
+      margin-top: 12px;
+      padding: 12px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+    }
+    .row input {
+      flex: 1;
+      padding: 10px 12px;
+      font-size: 18px;
+      font-weight: 700;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+    }
+    .row button {
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      background: #0f172a;
+      color: #ffffff;
+      cursor: pointer;
+    }
+    .preview-label {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #64748b;
+      margin-bottom: 6px;
+    }
+    .preview-img {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      display: none;
+    }
   </style>
 </head>
 <body>
   <div class="app">
-    <div class="panel">
-      <div class="row">
-        <select id="dongSelect">
-          <option value="501">501동</option><option value="502">502동</option><option value="503">503동</option>
-          <option value="504">504동</option><option value="505">505동</option><option value="506">506동</option>
-        </select>
-        <button id="dirBtn" class="nav-btn" type="button">↓ 15층→1층</button>
-        <button id="line12Btn" class="line-btn active" type="button">1·2라인</button>
-        <button id="line34Btn" class="line-btn" type="button">3·4라인</button>
-      </div>
-      <div class="row">
-        <button id="prevRoomBtn" class="nav-btn" type="button">◀ 이전</button>
-        <div id="roomTitle" class="room-label">1505호<span class="room-sub">복도식 · 15층</span></div>
-        <button id="nextRoomBtn" class="nav-btn" type="button">다음 ▶</button>
-      </div>
-    </div>
-
     <div class="tabs">
-      <button class="tab active" data-meter="heating" type="button">🔥 난방 <span class="badge" id="badge-heating">-</span></button>
-      <button class="tab" data-meter="hot" type="button">♨️ 온수 <span class="badge" id="badge-hot">-</span></button>
-      <button class="tab" data-meter="cold" type="button">💧 냉수 <span class="badge" id="badge-cold">-</span></button>
+      <button id="btn-cold" class="tab-btn active" type="button" onclick="selectMode('cold')">냉수</button>
+      <button id="btn-hot" class="tab-btn" type="button" onclick="selectMode('hot')">온수</button>
+      <button id="btn-heating" class="tab-btn" type="button" onclick="selectMode('heating')">난방</button>
     </div>
 
     <div class="stage">
-      <div class="preview-box">
-        <div class="tag" id="meterTag">1. 난방 계량기</div>
-        <div class="guide" id="guideBox" style="display:none;"></div>
-        <video id="videoEl" playsinline autoplay muted style="display:none;"></video>
-        <img id="imgEl" alt="계량기 사진" style="display:none;" />
-        <button id="captureBtn" class="btn-capture" type="button" style="display:none;">● 촬영 및 AI 인식</button>
-        <button id="stopCamBtn" class="btn-stop" type="button" style="display:none;">닫기</button>
-      </div>
-
-      <div class="cam-actions">
-        <button id="guideCamBtn" class="btn-guide" type="button">📷 가이드 촬영</button>
-        <button id="torchModeBtn" class="btn-torch" type="button">⚡ 자동</button>
-        <button id="nativeCamBtn" class="btn-cam" type="button">기본카메라</button>
-        <button id="pickFileBtn" class="btn-cam" type="button">사진선택</button>
-      </div>
-      <input id="nativeCamInput" type="file" accept="image/*" capture="environment" hidden />
-      <input id="pickFileInput" type="file" accept="image/*" hidden />
-      <input id="prevCsvInput" type="file" accept=".csv,.json" hidden />
-
-      <div class="compare-bar">
-        <span id="prevHint">전월: -</span>
-        <span id="overBadge" class="over-flag" style="display:none;">과다사용</span>
-      </div>
-
-      <div class="input-wrap">
-        <input id="readingInput" type="text" inputmode="numeric" placeholder="숫자 입력 (자동저장)" />
-        <button id="clearReadingBtn" class="btn-clear" type="button">지우기</button>
-      </div>
-      <div id="statusText" class="status"></div>
-
-      <div class="move-bar">
-        <button id="prevMeterBtn" class="btn-step" type="button">◀ 이전 항목</button>
-        <button id="nextMeterBtn" class="btn-step primary" type="button">다음 항목/세대 ▶</button>
-      </div>
+      <video id="video" playsinline muted></video>
+      <div id="roiBox" class="roi-box"></div>
     </div>
 
-    <div class="bottom-bar">
-      <button id="openListBtn" class="btn-list" type="button">📋 내역 보기 (<span id="savedCount">0</span>세대)</button>
-      <button id="exportCsvBtn" class="btn-csv" type="button">⬇ 엑셀 저장</button>
-    </div>
-  </div>
+    <canvas id="canvas" style="display:none;"></canvas>
 
-  <div id="listModal" class="modal">
-    <div class="modal-box">
-      <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
-        <strong>검침 내역</strong>
-        <div class="row" style="flex-wrap:wrap;">
-          <button id="importPrevCsvBtn" class="btn-csv-sm" type="button">전월 파일</button>
-          <button id="clearPhotosBtn" class="btn-wipe" type="button">사진 비우기</button>
-          <button id="rolloverBtn" class="btn-roll" type="button">이번달→전월 승격</button>
-          <button id="closeListBtn" class="nav-btn" type="button">닫기</button>
-        </div>
+    <div id="status" class="status">냉수·온수·난방을 누르면 바로 카메라가 켜지고 자동 촬영됩니다.</div>
+
+    <div class="panel">
+      <div style="font-size:13px;color:#475569;">인식/보정 검침값 (OCR 연결 전 수동 확인 가능)</div>
+      <div class="row">
+        <input id="readingInput" type="text" inputmode="numeric" placeholder="검침값" />
+        <button type="button" onclick="saveCurrentReading()">저장</button>
       </div>
-      <div id="photoStatsText" class="modal-meta">저장된 사진: 0장 · 0.0 MB</div>
-      <div class="list-scroll">
-        <table>
-          <thead><tr><th>동</th><th>호</th><th>난방(전월)</th><th>온수(전월)</th><th>냉수(전월)</th><th>판정</th></tr></thead>
-          <tbody id="listBody"></tbody>
-        </table>
-      </div>
+      <div id="prevInfo" style="margin-top:8px;font-size:12px;color:#64748b;">직전 검침값: 없음</div>
     </div>
+
+    <div id="previewLabel" class="preview-label" style="display:none;"></div>
+    <img id="previewImg" class="preview-img" alt="캡처된 ROI" />
   </div>
 
   <script>
-    const RECORDS_KEY = "xphub_meter_records_v1";
-    const PREV_KEY = "xphub_prev_readings_v1";
-    const PREV_FILE_URL = "./prev-nov.json";
-    const PHOTO_DB_NAME = "xphub_meter_photos_v1";
-    const PHOTO_STORE = "photos";
-    const MAX_SIDE = 960;
-    const JPEG_QUALITY = 0.72;
-    const DARK_LUMA_THRESHOLD = 55;
-    const DARK_HOLD_MS = 450;
-    const LUMA_POLL_MS = 350;
-    const OVERUSE_LIMIT = { heating: 80, hot: 15, cold: 20 };
-
-    const DONG_CONFIG = {
-      "501": { type: "corridor", maxFloor: 15 },
-      "502": { type: "lines", lines: { "12": 15, "34": 15 } },
-      "503": { type: "lines", lines: { "12": 10, "34": 9 } },
-      "504": { type: "lines", lines: { "12": 11, "34": 11 } },
-      "505": { type: "lines", lines: { "12": 11, "34": 11 } },
-      "506": { type: "lines", lines: { "12": 15, "34": 15 } }
-    };
-    const METER_ORDER = ["heating", "hot", "cold"];
-    const METER_META = {
-      heating: { label: "1. 난방 계량기", name: "난방", torch: false, next: "hot",  prev: null },
-      hot:     { label: "2. 온수 계량기", name: "온수", torch: true,  next: "cold", prev: "heating" },
-      cold:    { label: "3. 냉수 계량기", name: "냉수", torch: true,  next: null,   prev: "hot" }
-    };
-    const TORCH_MODES = ["auto", "on", "off"];
-
-    const state = {
-      dong: "501", lineGroup: "12", descFloors: true, roomIdx: 0, meter: "heating",
-      torchMode: "auto", torchSupported: null, torchActive: false, darkSince: null, lumaTimer: null, lumaCanvas: null,
-      records: loadJson(RECORDS_KEY, {}), prevReadings: loadJson(PREV_KEY, {}),
-      stream: null, isReading: false, renderSeq: 0
+    const MODE_CONFIG = {
+      cold: {
+        label: "냉수",
+        exposureGain: 1.0,
+        constantBrightness: 1.0,
+        contrast: 1.05,
+        roi: { left: 0.08, top: 0.34, width: 0.84, height: 0.32 },
+      },
+      hot: {
+        label: "온수",
+        exposureGain: 1.0,
+        constantBrightness: 1.05,
+        contrast: 1.08,
+        roi: { left: 0.08, top: 0.34, width: 0.84, height: 0.32 },
+      },
+      heating: {
+        label: "난방",
+        // 빛반사 방지: 난방 감도는 현재 값(1.0) 그대로 유지
+        exposureGain: 1.0,
+        // 어두운 난방 구역 대응: 난방 상수만 밝게 보정
+        constantBrightness: 1.45,
+        contrast: 1.18,
+        roi: { left: 0.04, top: 0.32, width: 0.92, height: 0.36 },
+      },
     };
 
-    function openPhotoDb() {
-      return new Promise((resolve, reject) => {
-        if (!("indexedDB" in window)) return reject(new Error("IndexedDB 미지원"));
-        const req = indexedDB.open(PHOTO_DB_NAME, 1);
-        req.onupgradeneeded = () => {
-          if (!req.result.objectStoreNames.contains(PHOTO_STORE)) {
-            req.result.createObjectStore(PHOTO_STORE);
-          }
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
-    }
-    async function savePhoto(key, dataUrl) {
-      const db = await openPhotoDb();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(PHOTO_STORE, "readwrite");
-        tx.objectStore(PHOTO_STORE).put(dataUrl, key);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-    }
-    async function loadPhoto(key) {
+    const STORAGE_KEY = "meter_prev_readings_v1";
+    let currentMode = "cold";
+    let stream = null;
+    let captureTimer = null;
+
+    const videoEl = document.getElementById("video");
+    const canvasEl = document.getElementById("canvas");
+    const roiBoxEl = document.getElementById("roiBox");
+    const statusEl = document.getElementById("status");
+    const readingInputEl = document.getElementById("readingInput");
+    const prevInfoEl = document.getElementById("prevInfo");
+    const previewLabelEl = document.getElementById("previewLabel");
+    const previewImgEl = document.getElementById("previewImg");
+
+    function loadPrevReadings() {
       try {
-        const db = await openPhotoDb();
-        return await new Promise((resolve) => {
-          const tx = db.transaction(PHOTO_STORE, "readonly");
-          const req = tx.objectStore(PHOTO_STORE).get(key);
-          req.onsuccess = () => resolve(req.result || "");
-          req.onerror = () => resolve("");
-        });
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
       } catch {
-        return "";
+        return {};
       }
     }
-    async function getPhotoStats() {
-      try {
-        const db = await openPhotoDb();
-        return await new Promise((resolve) => {
-          const tx = db.transaction(PHOTO_STORE, "readonly");
-          const store = tx.objectStore(PHOTO_STORE);
-          let count = 0;
-          let bytes = 0;
-          if (store.openCursor) {
-            const req = store.openCursor();
-            req.onsuccess = (e) => {
-              const cursor = e.target.result;
-              if (cursor) {
-                count += 1;
-                const val = cursor.value;
-                if (typeof val === "string") {
-                  const base64 = val.includes(",") ? val.split(",")[1] : val;
-                  bytes += Math.round((base64.length * 3) / 4);
-                } else if (val && typeof val.size === "number") {
-                  bytes += val.size;
-                }
-                cursor.continue();
-              } else {
-                resolve({ count, bytes });
-              }
-            };
-            req.onerror = () => resolve({ count: 0, bytes: 0 });
-          } else {
-            resolve({ count: 0, bytes: 0 });
-          }
-        });
-      } catch {
-        return { count: 0, bytes: 0 };
+
+    function savePrevReadingValue(mode, value) {
+      const prev = loadPrevReadings();
+      prev[mode] = value;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(prev));
+      updatePrevInfo();
+    }
+
+    function updatePrevInfo() {
+      const prev = loadPrevReadings();
+      const val = prev[currentMode];
+      prevInfoEl.textContent = `직전 검침값 (${MODE_CONFIG[currentMode].label}): ${val || "없음"}`;
+    }
+
+    function saveCurrentReading() {
+      const normalized = normalizeMeterReading(readingInputEl.value, currentMode);
+      readingInputEl.value = normalized;
+      if (normalized) {
+        savePrevReadingValue(currentMode, normalized);
+        statusEl.textContent = `${MODE_CONFIG[currentMode].label} 검침값 ${normalized} 저장 완료`;
       }
     }
-    function formatBytesMb(bytes) {
-      const mb = bytes / (1024 * 1024);
-      return mb >= 0.1 ? `${mb.toFixed(1)} MB` : `${(bytes / 1024).toFixed(0)} KB`;
-    }
-    async function updatePhotoStatsLabel() {
-      const el = document.getElementById("photoStatsText");
-      if (!el) return;
-      const { count, bytes } = await getPhotoStats();
-      el.textContent = `저장된 사진: ${count}장 · 약 ${formatBytesMb(bytes)}`;
-    }
-    async function clearAllPhotos() {
-      const db = await openPhotoDb();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(PHOTO_STORE, "readwrite");
-        tx.objectStore(PHOTO_STORE).clear();
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
+
+    function applyRoiAndPreviewStyle(mode) {
+      const cfg = MODE_CONFIG[mode];
+      roiBoxEl.style.left = `${cfg.roi.left * 100}%`;
+      roiBoxEl.style.top = `${cfg.roi.top * 100}%`;
+      roiBoxEl.style.width = `${cfg.roi.width * 100}%`;
+      roiBoxEl.style.height = `${cfg.roi.height * 100}%`;
+      videoEl.style.filter = `brightness(${cfg.exposureGain})`;
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.remove("active"));
+      document.getElementById(`btn-${mode}`).classList.add("active");
+      updatePrevInfo();
     }
 
-    function loadJson(key, fallback) {
-      try { return JSON.parse(localStorage.getItem(key) || "null") || fallback; } catch { return fallback; }
-    }
-    function saveRecords() { localStorage.setItem(RECORDS_KEY, JSON.stringify(state.records)); }
-    function savePrevReadings() { localStorage.setItem(PREV_KEY, JSON.stringify(state.prevReadings)); }
+    function normalizeMeterReading(rawText, mode) {
+      let cleaned = String(rawText || "")
+        .replace(/\s+/g, "")
+        .replace(/[^0-9.]/g, "");
 
-    async function hydratePrevFileIfNeeded() {
-      if (Object.keys(state.prevReadings).length > 0) return;
-      try {
-        const res = await fetch(PREV_FILE_URL, { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data && typeof data === "object") {
-          state.prevReadings = data;
-          savePrevReadings();
-          await render();
-          setStatus(`전월 기준 ${Object.keys(data).length}세대 로드됨`);
+      if (mode === "heating") {
+        if (cleaned.includes(".")) {
+          cleaned = cleaned.split(".")[0];
+        } else if (cleaned.length >= 2) {
+          cleaned = cleaned.slice(0, -1);
         }
-      } catch {}
-    }
-
-    function getDongConfig(dong = state.dong) { return DONG_CONFIG[dong] || DONG_CONFIG["502"]; }
-    function getActiveMaxFloor(dong = state.dong, lineGroup = state.lineGroup) {
-      const cfg = getDongConfig(dong);
-      return cfg.type === "corridor" ? cfg.maxFloor : (cfg.lines[lineGroup] || 15);
-    }
-    function buildRooms() {
-      const cfg = getDongConfig(), maxFloor = getActiveMaxFloor(), floors = [];
-      for (let f = maxFloor; f >= 1; f--) floors.push(f);
-      if (!state.descFloors) floors.reverse();
-      const rooms = [];
-      if (cfg.type === "corridor") {
-        for (const f of floors) for (let h = 5; h >= 1; h--) rooms.push({ ho: `${f}${String(h).padStart(2, "0")}`, desc: `복도식 · ${f}층` });
-      } else {
-        const units = state.lineGroup === "12" ? [2, 1] : [4, 3];
-        for (const f of floors) for (const h of units) rooms.push({ ho: `${f}${String(h).padStart(2, "0")}`, desc: `${state.lineGroup === "12" ? "1·2라인" : "3·4라인"} · ${f}층` });
+      } else if (cleaned.includes(".")) {
+        cleaned = cleaned.split(".")[0];
       }
-      return rooms;
-    }
-    function currentRoom() { const r = buildRooms(); state.roomIdx = ((state.roomIdx % r.length) + r.length) % r.length; return r[state.roomIdx]; }
-    function roomKey(room = currentRoom()) { return `${state.dong}-${room.ho}`; }
-    function photoKey(key = roomKey(), meter = state.meter) { return `${key}-${meter}`; }
 
-    function isMeterOveruse(key, meter, currentVal) {
-      const cur = Number(currentVal), prev = state.prevReadings?.[key]?.[meter];
-      if (!Number.isFinite(cur) || prev === undefined || prev === null || prev === "") return false;
-      return (cur - Number(prev)) >= OVERUSE_LIMIT[meter];
-    }
-    function getRoomOveruseMeters(key, rec) { return rec ? METER_ORDER.filter(m => rec[m] && isMeterOveruse(key, m, rec[m])) : []; }
-
-    function writeReadingRealtime(rawValue, meter = state.meter) {
-      const digits = String(rawValue || "").replace(/[^\d]/g, "");
-      const room = currentRoom(), key = roomKey(room);
-      state.records[key] = state.records[key] || { dong: state.dong, ho: room.ho };
-      if (digits) state.records[key][meter] = digits; else delete state.records[key][meter];
-      saveRecords(); updateBadgesAndCompare(); return digits;
+      return cleaned;
     }
 
-    function updateBadgesAndCompare() {
-      const room = currentRoom(), key = roomKey(room), rec = state.records[key] || {}, prev = state.prevReadings[key] || {};
-      for (const k of METER_ORDER) {
-        const tab = document.querySelector(`.tab[data-meter="${k}"]`);
-        tab.classList.toggle("active", state.meter === k);
-        tab.classList.toggle("done", Boolean(rec[k]));
-        tab.classList.toggle("over", Boolean(rec[k]) && isMeterOveruse(key, k, rec[k]));
-        document.getElementById(`badge-${k}`).textContent = rec[k] || "-";
+    function disambiguateSevenAndOne(digits, prevReading) {
+      if (!digits || !prevReading || prevReading.length !== digits.length) return digits;
+      const prevNum = Number(prevReading);
+      if (Number.isNaN(prevNum)) return digits;
+
+      const candidates = new Set([digits]);
+      const chars = digits.split("");
+      for (let i = 0; i < chars.length; i += 1) {
+        if (chars[i] === "1" || chars[i] === "7") {
+          const copy = [...chars];
+          copy[i] = chars[i] === "1" ? "7" : "1";
+          candidates.add(copy.join(""));
+        }
       }
-      document.getElementById("savedCount").textContent = Object.values(state.records).filter(r => r.heating || r.hot || r.cold).length;
-      const prevVal = prev[state.meter], curVal = rec[state.meter];
-      const diff = (curVal && prevVal !== undefined) ? (Number(curVal) - Number(prevVal)) : null;
-      document.getElementById("prevHint").textContent = prevVal !== undefined ? `전월: ${prevVal}${diff !== null ? `  |  차이: ${diff >= 0 ? "+" : ""}${diff}` : ""}` : "전월: -";
-      document.getElementById("overBadge").style.display = (curVal && isMeterOveruse(key, state.meter, curVal)) ? "inline-block" : "none";
-    }
 
-    function setStatus(msg, isErr = false) {
-      const el = document.getElementById("statusText");
-      el.textContent = msg || ""; el.classList.toggle("err", Boolean(isErr));
-    }
-    function setBusy(busy) {
-      state.isReading = busy;
-      for (const id of ["guideCamBtn", "nativeCamBtn", "pickFileBtn", "captureBtn", "prevMeterBtn", "nextMeterBtn"]) {
-        const el = document.getElementById(id); if (el) el.disabled = busy;
+      let best = digits;
+      let bestScore = Infinity;
+      for (const cand of candidates) {
+        const num = Number(cand);
+        if (Number.isNaN(num)) continue;
+        const diff = num - prevNum;
+        const score = diff >= 0 ? diff : Math.abs(diff) * 10 + 1000;
+        if (score < bestScore) {
+          bestScore = score;
+          best = cand;
+        }
       }
-    }
-    function renderTorchButton() {
-      const btn = document.getElementById("torchModeBtn");
-      btn.classList.remove("on", "off");
-      if (state.torchMode === "on") { btn.textContent = "⚡ 켜짐"; btn.classList.add("on"); }
-      else if (state.torchMode === "off") { btn.textContent = "⚡ 끔"; btn.classList.add("off"); }
-      else { btn.textContent = state.torchActive ? "⚡ 자동(ON)" : "⚡ 자동"; }
+      return best;
     }
 
-    async function render() {
-      const seq = ++state.renderSeq;
-      const cfg = getDongConfig(), isCorridor = cfg.type === "corridor", maxFloor = getActiveMaxFloor();
-      document.getElementById("dongSelect").value = state.dong;
-      document.getElementById("dirBtn").textContent = state.descFloors ? `↓ ${maxFloor}층→1층` : `↑ 1층→${maxFloor}층`;
-      document.getElementById("line12Btn").style.display = isCorridor ? "none" : "";
-      document.getElementById("line34Btn").style.display = isCorridor ? "none" : "";
-      document.getElementById("line12Btn").classList.toggle("active", state.lineGroup === "12");
-      document.getElementById("line34Btn").classList.toggle("active", state.lineGroup === "34");
-      const room = currentRoom(), key = roomKey(room);
-      document.getElementById("roomTitle").innerHTML = `${room.ho}호<span class="room-sub">${room.desc}</span>`;
-      const rec = state.records[key] || {}, meta = METER_META[state.meter];
-      const torchHint = state.torchMode === "on" ? "플래시 ON" : state.torchMode === "off" ? "플래시 OFF" : (meta.torch ? "조도 자동" : "자동 대기");
-      document.getElementById("meterTag").textContent = `${meta.label} · ${torchHint}`;
-      document.getElementById("readingInput").value = rec[state.meter] || "";
-
-      const pKey = photoKey(key, state.meter);
-      const savedImg = await loadPhoto(pKey);
-      if (seq !== state.renderSeq) return;
-
-      const imgEl = document.getElementById("imgEl");
-      if (document.getElementById("videoEl").style.display === "none") {
-        if (savedImg) { imgEl.src = savedImg; imgEl.style.display = "block"; }
-        else { imgEl.removeAttribute("src"); imgEl.style.display = "none"; }
-      }
-      renderTorchButton(); updateBadgesAndCompare();
-    }
-
-    function stopLumaMonitor() { if (state.lumaTimer) { clearInterval(state.lumaTimer); state.lumaTimer = null; } state.darkSince = null; }
-    function measureFrameLuma(video) {
-      if (!video || video.readyState < 2) return null;
-      if (!state.lumaCanvas) { state.lumaCanvas = document.createElement("canvas"); state.lumaCanvas.width = 64; state.lumaCanvas.height = 48; }
-      const ctx = state.lumaCanvas.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(video, 0, 0, 64, 48);
-      const { data } = ctx.getImageData(0, 0, 64, 48);
-      let sum = 0;
-      for (let i = 0; i < data.length; i += 4) sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
-      return sum / (data.length / 4);
-    }
     function stopCamera() {
-      stopLumaMonitor();
-      if (state.stream) {
-        state.stream.getTracks().forEach(t => { try { t.applyConstraints?.({ advanced: [{ torch: false }] }); } catch {} t.stop(); });
-        state.stream = null;
+      if (captureTimer) {
+        clearTimeout(captureTimer);
+        captureTimer = null;
       }
-      state.torchActive = false;
-      for (const id of ["videoEl", "guideBox", "captureBtn", "stopCamBtn"]) document.getElementById(id).style.display = "none";
-      renderTorchButton();
+      if (stream) {
+        stream.getTracks().forEach((track) => track.stop());
+        stream = null;
+      }
     }
-    async function applyTorchConstraint(stream, enabled) {
-      const track = stream?.getVideoTracks?.()[0];
-      if (!track?.applyConstraints) { state.torchSupported = false; return false; }
-      const caps = track.getCapabilities?.();
-      if (caps && "torch" in caps && !caps.torch) { state.torchSupported = false; state.torchActive = false; renderTorchButton(); return false; }
-      try {
-        await track.applyConstraints({ advanced: [{ torch: Boolean(enabled) }] });
-        const settings = track.getSettings?.() || {};
-        const actualOn = typeof settings.torch === "boolean" ? settings.torch : Boolean(enabled);
-        state.torchSupported = true; state.torchActive = actualOn; renderTorchButton(); return actualOn;
-      } catch { state.torchSupported = false; state.torchActive = false; renderTorchButton(); return false; }
+
+    async function captureFrame(mode) {
+      if (!videoEl || videoEl.readyState < 2) {
+        captureTimer = setTimeout(() => captureFrame(mode), 250);
+        return;
+      }
+
+      const cfg = MODE_CONFIG[mode];
+      const vw = videoEl.videoWidth || 1280;
+      const vh = videoEl.videoHeight || 720;
+
+      const sx = Math.floor(vw * cfg.roi.left);
+      const sy = Math.floor(vh * cfg.roi.top);
+      const sw = Math.floor(vw * cfg.roi.width);
+      const sh = Math.floor(vh * cfg.roi.height);
+
+      canvasEl.width = sw;
+      canvasEl.height = sh;
+
+      const ctx = canvasEl.getContext("2d");
+      ctx.save();
+      const effectiveBrightness =
+        mode === "heating"
+          ? cfg.exposureGain * cfg.constantBrightness
+          : cfg.exposureGain;
+      ctx.filter = `brightness(${effectiveBrightness}) contrast(${cfg.contrast})`;
+      ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, sw, sh);
+      ctx.restore();
+
+      const dataUrl = canvasEl.toDataURL("image/jpeg", 0.92);
+      previewImgEl.src = dataUrl;
+      previewImgEl.style.display = "block";
+      previewLabelEl.style.display = "block";
+      previewLabelEl.textContent = `${cfg.label} 캡처 완료 (감도 ${cfg.exposureGain}x 유지, 상수 밝기 ${cfg.constantBrightness}x)`;
+
+      // 실제 OCR 연동 시 rawOcr 문자열을 넘기세요.
+      const rawOcr = "";
+      if (!rawOcr) {
+        statusEl.textContent = `${cfg.label} 자동 촬영 완료. OCR 문자열이 연결되면 자동 보정됩니다.`;
+        return;
+      }
+
+      const prevReadings = loadPrevReadings();
+      const normalized = normalizeMeterReading(rawOcr, mode);
+      const finalValue = disambiguateSevenAndOne(normalized, prevReadings[mode]);
+      readingInputEl.value = finalValue;
+      statusEl.textContent = `${cfg.label} 인식 완료: ${finalValue}`;
     }
-    function startLumaMonitor(stream, video) {
-      stopLumaMonitor();
-      const defaultWant = Boolean(METER_META[state.meter]?.torch);
-      state.lumaTimer = setInterval(async () => {
-        if (!state.stream || state.torchMode !== "auto") return;
-        const luma = measureFrameLuma(video);
-        if (luma === null) return;
-        if (luma < (defaultWant ? DARK_LUMA_THRESHOLD + 15 : DARK_LUMA_THRESHOLD)) {
-          if (!state.darkSince) state.darkSince = Date.now();
-          if (!state.torchActive && Date.now() - state.darkSince >= DARK_HOLD_MS) {
-            if (await applyTorchConstraint(stream, true)) { setStatus("어두운 환경 감지 · 플래시 자동 켜짐"); renderTorchButton(); }
-          }
-        } else state.darkSince = null;
-      }, LUMA_POLL_MS);
-    }
-    async function startGuideCamera() {
+
+    async function selectMode(mode) {
+      currentMode = mode;
+      applyRoiAndPreviewStyle(mode);
+      statusEl.textContent = `${MODE_CONFIG[mode].label} 카메라 켜는 중...`;
       stopCamera();
-      const initialTorch = state.torchMode === "on" || (state.torchMode === "auto" && Boolean(METER_META[state.meter]?.torch));
+
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
-        state.stream = stream;
-        const video = document.getElementById("videoEl");
-        video.srcObject = stream;
-        for (const id of ["videoEl", "guideBox", "captureBtn", "stopCamBtn"]) document.getElementById(id).style.display = "block";
-        document.getElementById("imgEl").style.display = "none";
-        const torchOn = await applyTorchConstraint(stream, initialTorch);
-        if (state.torchMode === "auto") startLumaMonitor(stream, video);
-        setStatus(torchOn ? "플래시 켜짐 · 노란 가이드 안에 숫자를 맞추세요." : "노란 가이드 안에 숫자를 맞추고 촬영을 누르세요.");
-      } catch {
-        setStatus("가이드 카메라 권한이 차단되었습니다. 기본카메라를 사용해 주세요.", true);
-      }
-    }
-    async function prepareMeterImage(fileOrBlob) {
-      const bitmap = await createImageBitmap(fileOrBlob, { imageOrientation: "from-image" }).catch(() => createImageBitmap(fileOrBlob));
-      const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      bitmap.close?.();
-      const dataUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
-      return { dataUrl, imageBase64: dataUrl.split(",")[1], mimeType: "image/jpeg" };
-    }
-    async function recognizeWithFunction(fileOrBlob) {
-      if (state.isReading) return;
-      const targetMeter = state.meter, targetKey = roomKey(), pKey = photoKey(targetKey, targetMeter);
-      setBusy(true); setStatus("AI 인식 중...");
-      try {
-        const { dataUrl, imageBase64, mimeType } = await prepareMeterImage(fileOrBlob);
-        await savePhoto(pKey, dataUrl);
-        if (state.meter === targetMeter && roomKey() === targetKey) {
-          const imgEl = document.getElementById("imgEl"); imgEl.src = dataUrl; imgEl.style.display = "block";
-        }
-        const res = await fetch("/api/read-meter", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageBase64, mimeType, meterType: METER_META[targetMeter].name })
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
+          audio: false,
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) { setStatus(data.error || `AI 연결 실패 (HTTP ${res.status}).`, true); return; }
-        const digits = String(data.reading || "").replace(/[^\d]/g, "");
-        if (digits) {
-          writeReadingRealtime(digits, targetMeter);
-          if (state.meter === targetMeter) document.getElementById("readingInput").value = digits;
-          const over = isMeterOveruse(targetKey, targetMeter, digits);
-          setStatus(over ? `인식 완료: ${digits} · 과다사용` : `인식 및 자동저장 완료: ${digits}`, over);
-        } else setStatus("숫자를 확신할 수 없습니다. 직접 입력해 주세요.", true);
-      } catch { setStatus("사진 처리 또는 AI 연결에 실패했습니다.", true); }
-      finally { setBusy(false); }
-    }
 
-    document.getElementById("torchModeBtn").addEventListener("click", async () => {
-      state.torchMode = TORCH_MODES[(TORCH_MODES.indexOf(state.torchMode) + 1) % TORCH_MODES.length];
-      if (state.stream) {
-        if (state.torchMode === "on") { stopLumaMonitor(); await applyTorchConstraint(state.stream, true); }
-        else if (state.torchMode === "off") { stopLumaMonitor(); await applyTorchConstraint(state.stream, false); }
-        else { await applyTorchConstraint(state.stream, Boolean(METER_META[state.meter]?.torch)); startLumaMonitor(state.stream, document.getElementById("videoEl")); }
-      }
-      renderTorchButton();
-    });
-    document.getElementById("readingInput").addEventListener("input", (e) => {
-      const cleaned = writeReadingRealtime(e.target.value);
-      if (e.target.value !== cleaned) e.target.value = cleaned;
-      const over = cleaned && isMeterOveruse(roomKey(), state.meter, cleaned);
-      setStatus(cleaned ? (over ? `과다사용 (${cleaned})` : `실시간 저장됨: ${cleaned}`) : "삭제됨", over);
-    });
-    document.getElementById("dongSelect").addEventListener("change", (e) => { stopCamera(); state.dong = e.target.value; state.lineGroup = "12"; state.roomIdx = 0; state.meter = "heating"; render(); });
-    document.getElementById("dirBtn").addEventListener("click", () => { stopCamera(); state.descFloors = !state.descFloors; state.roomIdx = 0; render(); });
-    document.getElementById("line12Btn").addEventListener("click", () => { stopCamera(); state.lineGroup = "12"; state.roomIdx = 0; render(); });
-    document.getElementById("line34Btn").addEventListener("click", () => { stopCamera(); state.lineGroup = "34"; state.roomIdx = 0; render(); });
-    document.getElementById("prevRoomBtn").addEventListener("click", () => { stopCamera(); state.roomIdx -= 1; state.meter = "heating"; render(); });
-    document.getElementById("nextRoomBtn").addEventListener("click", () => { stopCamera(); state.roomIdx += 1; state.meter = "heating"; render(); });
-
-    document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", () => {
-      stopCamera();
-      state.meter = btn.dataset.meter;
-      render();
-    }));
-
-    document.getElementById("guideCamBtn").addEventListener("click", startGuideCamera);
-    document.getElementById("stopCamBtn").addEventListener("click", () => { stopCamera(); render(); });
-    document.getElementById("captureBtn").addEventListener("click", () => {
-      const video = document.getElementById("videoEl"), vw = video.videoWidth || 960, vh = video.videoHeight || 540;
-      const scale = Math.min(1, MAX_SIDE / Math.max(vw, vh));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(vw * scale); canvas.height = Math.round(vh * scale);
-      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-      stopCamera();
-      canvas.toBlob(blob => blob && recognizeWithFunction(blob), "image/jpeg", 0.78);
-    });
-    document.getElementById("nativeCamBtn").addEventListener("click", () => document.getElementById("nativeCamInput").click());
-    document.getElementById("pickFileBtn").addEventListener("click", () => document.getElementById("pickFileInput").click());
-    for (const id of ["nativeCamInput", "pickFileInput"]) {
-      document.getElementById(id).addEventListener("change", (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) recognizeWithFunction(f); });
-    }
-    document.getElementById("clearReadingBtn").addEventListener("click", () => { document.getElementById("readingInput").value = ""; writeReadingRealtime(""); setStatus("삭제됨"); });
-
-    document.getElementById("prevMeterBtn").addEventListener("click", () => {
-      stopCamera();
-      const prev = METER_META[state.meter].prev;
-      if (prev) state.meter = prev; else { state.roomIdx -= 1; state.meter = "cold"; }
-      render();
-    });
-    document.getElementById("nextMeterBtn").addEventListener("click", () => {
-      stopCamera();
-      const next = METER_META[state.meter].next;
-      if (next) state.meter = next;
-      else {
-        const rooms = buildRooms(), cfg = getDongConfig();
-        if (state.roomIdx + 1 >= rooms.length && cfg.type === "lines" && state.lineGroup === "12") { state.lineGroup = "34"; state.roomIdx = 0; }
-        else state.roomIdx += 1;
-        state.meter = "heating";
-      }
-      render();
-    });
-
-    function renderListModal() {
-      const tbody = document.getElementById("listBody");
-      const keys = Array.from(new Set([...Object.keys(state.records), ...Object.keys(state.prevReadings)])).sort();
-      const rows = keys.filter(k => state.records[k] && (state.records[k].heating || state.records[k].hot || state.records[k].cold));
-      tbody.innerHTML = rows.map(k => {
-        const r = state.records[k], p = state.prevReadings[k] || {}, over = getRoomOveruseMeters(k, r);
-        const fmt = m => `${r[m] || ""}${p[m] !== undefined ? ` (${p[m]})` : ""}`;
-        return `<tr><td>${r.dong}</td><td>${r.ho}</td><td class="${over.includes("heating") ? "td-over" : ""}">${fmt("heating")}</td><td class="${over.includes("hot") ? "td-over" : ""}">${fmt("hot")}</td><td class="${over.includes("cold") ? "td-over" : ""}">${fmt("cold")}</td><td class="${over.length ? "td-over" : ""}">${over.length ? "과다사용" : ""}</td></tr>`;
-      }).join("") || `<tr><td colspan="6">저장된 내역이 없습니다.</td></tr>`;
-      updatePhotoStatsLabel();
-    }
-    document.getElementById("openListBtn").addEventListener("click", () => { renderListModal(); document.getElementById("listModal").classList.add("open"); });
-    document.getElementById("closeListBtn").addEventListener("click", () => document.getElementById("listModal").classList.remove("open"));
-
-    document.getElementById("clearPhotosBtn").addEventListener("click", async () => {
-      const { count, bytes } = await getPhotoStats();
-      if (!count) return alert("삭제할 저장된 사진이 없습니다.");
-      if (!confirm(`저장된 사진 ${count}장(약 ${formatBytesMb(bytes)})을 모두 삭제해 용량을 확보할까요? (숫자 내역은 유지됩니다)`)) return;
-      await clearAllPhotos();
-      renderListModal(); await render();
-      setStatus("저장된 사진이 모두 삭제되었습니다.");
-    });
-
-    document.getElementById("rolloverBtn").addEventListener("click", async () => {
-      const entries = Object.entries(state.records);
-      if (!entries.length) return alert("승격할 이번달 검침 내역이 없습니다.");
-      if (!confirm("이번달 검침값을 다음 달 전월 기준으로 저장하고, 기존 기준·이번달 입력·저장된 사진을 모두 지울까요?")) return;
-      const nextPrev = {};
-      for (const [key, r] of entries) {
-        const item = {};
-        for (const m of METER_ORDER) if (r[m] !== undefined && r[m] !== "") item[m] = Number(r[m]);
-        if (Object.keys(item).length) nextPrev[key] = item;
-      }
-      state.prevReadings = nextPrev; state.records = {};
-      savePrevReadings(); saveRecords();
-      await clearAllPhotos();
-      renderListModal(); await render();
-      setStatus("전월 승격 및 사진 정리 완료");
-    });
-
-    document.getElementById("importPrevCsvBtn").addEventListener("click", () => document.getElementById("prevCsvInput").click());
-    document.getElementById("prevCsvInput").addEventListener("change", async (e) => {
-      const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
-      const text = await file.text();
-      if (file.name.endsWith(".json")) {
-        state.prevReadings = JSON.parse(text);
-      } else {
-        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean), nextPrev = {};
-        for (let i = 0; i < lines.length; i++) {
-          const cols = lines[i].split(",").map(c => c.trim());
-          if (i === 0 && (cols[0] === "동" || isNaN(Number(cols[0])))) continue;
-          if (cols.length >= 5) nextPrev[`${cols[0]}-${cols[1]}`] = { heating: Number(cols[2]) || 0, hot: Number(cols[3]) || 0, cold: Number(cols[4]) || 0 };
+        const track = stream.getVideoTracks()[0];
+        const caps = track.getCapabilities?.();
+        if (caps?.exposureMode?.includes("continuous")) {
+          await track
+            .applyConstraints({ advanced: [{ exposureMode: "continuous" }] })
+            .catch(() => {});
         }
-        state.prevReadings = nextPrev;
-      }
-      savePrevReadings(); renderListModal(); await render();
-      setStatus(`전월 기준 ${Object.keys(state.prevReadings).length}세대 반영 완료`);
-    });
-    document.getElementById("exportCsvBtn").addEventListener("click", async () => {
-      const rows = Object.values(state.records).filter(r => r.heating || r.hot || r.cold).sort((a, b) => `${a.dong}-${a.ho}`.localeCompare(`${b.dong}-${b.ho}`));
-      const lines = [["동", "호", "난방", "전월난방", "온수", "전월온수", "냉수", "전월냉수", "판정"].join(",")];
-      for (const r of rows) {
-        const k = `${r.dong}-${r.ho}`, p = state.prevReadings[k] || {};
-        lines.push([r.dong, r.ho, r.heating || "", p.heating ?? "", r.hot || "", p.hot ?? "", r.cold || "", p.cold ?? "", getRoomOveruseMeters(k, r).length ? "과다사용" : ""].join(","));
-      }
-      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url; a.download = `XpHUB_검침_${new Date().toISOString().slice(0, 10)}.csv`; a.click(); URL.revokeObjectURL(url);
 
-      const { count, bytes } = await getPhotoStats();
-      if (count > 0 && confirm(`엑셀(CSV) 저장을 시작했습니다. 저장된 사진 ${count}장(약 ${formatBytesMb(bytes)})을 지금 일괄 삭제해 용량을 확보할까요?`)) {
-        await clearAllPhotos();
-        renderListModal(); await render();
-        setStatus("CSV 저장 완료 · 사진 일괄 삭제됨");
-      } else {
-        setStatus("CSV 저장 완료 · 사진은 유지됨");
+        videoEl.srcObject = stream;
+        await videoEl.play();
+        statusEl.textContent = `${MODE_CONFIG[mode].label} 자동 촬영 중...`;
+        captureTimer = setTimeout(() => captureFrame(mode), 600);
+      } catch (err) {
+        statusEl.textContent = `카메라 실행 실패: ${err?.message || "권한을 확인하세요."}`;
       }
-    });
+    }
 
-    render();
-    hydratePrevFileIfNeeded();
+    window.addEventListener("beforeunload", stopCamera);
+    applyRoiAndPreviewStyle(currentMode);
   </script>
 </body>
 </html>
