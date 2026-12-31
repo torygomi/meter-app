@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>수도·난방 검침 통합 관리</title>
+  <title>수도·난방 검침 자동 OCR</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -13,10 +14,7 @@
       background: #f1f5f9;
       color: #0f172a;
     }
-    .app {
-      max-width: 680px;
-      margin: 0 auto;
-    }
+    .app { max-width: 680px; margin: 0 auto; }
     .header {
       display: flex;
       justify-content: space-between;
@@ -25,33 +23,16 @@
       margin-bottom: 12px;
       flex-wrap: wrap;
     }
-    .header h1 {
-      margin: 0;
-      font-size: 20px;
-    }
-    .header-actions {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
+    .header h1 { margin: 0; font-size: 20px; }
+    .header-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     button {
       cursor: pointer;
       border: none;
       border-radius: 8px;
       font-weight: 700;
     }
-    .btn-sub {
-      padding: 8px 10px;
-      font-size: 13px;
-      background: #e2e8f0;
-      color: #0f172a;
-    }
-    .btn-danger {
-      padding: 8px 10px;
-      font-size: 13px;
-      background: #fee2e2;
-      color: #991b1b;
-    }
+    .btn-sub { padding: 8px 10px; font-size: 13px; background: #e2e8f0; color: #0f172a; }
+    .btn-danger { padding: 8px 10px; font-size: 13px; background: #fee2e2; color: #991b1b; }
     .summary-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -64,20 +45,9 @@
       border-radius: 10px;
       padding: 10px;
     }
-    .summary-card .label {
-      font-size: 12px;
-      color: #64748b;
-    }
-    .summary-card .value {
-      font-size: 20px;
-      font-weight: 800;
-      margin-top: 2px;
-    }
-    .summary-card .meta {
-      font-size: 11px;
-      color: #94a3b8;
-      margin-top: 2px;
-    }
+    .summary-card .label { font-size: 12px; color: #64748b; }
+    .summary-card .value { font-size: 20px; font-weight: 800; margin-top: 2px; }
+    .summary-card .meta { font-size: 11px; color: #94a3b8; margin-top: 2px; }
     .tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -104,24 +74,14 @@
       border-radius: 12px;
       overflow: hidden;
     }
-    video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
+    video { width: 100%; height: 100%; object-fit: cover; display: block; }
     .roi-box {
       position: absolute;
       border: 3px solid #ef4444;
       border-radius: 6px;
       pointer-events: none;
     }
-    .status {
-      margin-top: 8px;
-      font-size: 14px;
-      color: #334155;
-      font-weight: 600;
-    }
+    .status { margin-top: 8px; font-size: 14px; color: #334155; font-weight: 600; }
     .card {
       margin-top: 12px;
       background: #ffffff;
@@ -129,18 +89,9 @@
       border-radius: 12px;
       padding: 14px;
     }
-    .card h2 {
-      margin: 0 0 8px 0;
-      font-size: 15px;
-    }
-    .row {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-    .row input[type="text"],
-    .row input[type="number"] {
+    .card h2 { margin: 0 0 8px 0; font-size: 15px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row input[type="text"] {
       flex: 1;
       min-width: 160px;
       padding: 10px 12px;
@@ -149,12 +100,7 @@
       border: 1px solid #cbd5e1;
       border-radius: 8px;
     }
-    .btn-primary {
-      padding: 11px 16px;
-      font-size: 14px;
-      background: #0f172a;
-      color: #ffffff;
-    }
+    .btn-primary { padding: 11px 16px; font-size: 14px; background: #0f172a; color: #ffffff; }
     .btn-outline {
       padding: 10px 12px;
       font-size: 13px;
@@ -162,21 +108,9 @@
       color: #0f172a;
       border: 1px solid #cbd5e1;
     }
-    .preview-wrap {
-      margin-top: 10px;
-      display: none;
-    }
-    .preview-wrap img {
-      width: 100%;
-      border-radius: 10px;
-      border: 1px solid #e2e8f0;
-    }
-    .history-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-top: 8px;
-    }
+    .preview-wrap { margin-top: 10px; display: none; }
+    .preview-wrap img { width: 100%; border-radius: 10px; border: 1px solid #e2e8f0; }
+    .history-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
     .history-item {
       display: flex;
       justify-content: space-between;
@@ -187,44 +121,14 @@
       border-radius: 10px;
       background: #f8fafc;
     }
-    .history-main {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .badge {
-      padding: 3px 8px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-      background: #e2e8f0;
-    }
-    .badge.heating {
-      background: #fee2e2;
-      color: #991b1b;
-    }
-    .badge.hot {
-      background: #ffedd5;
-      color: #9a3412;
-    }
-    .badge.cold {
-      background: #dbeafe;
-      color: #1e40af;
-    }
-    .history-val {
-      font-size: 18px;
-      font-weight: 800;
-    }
-    .history-time {
-      font-size: 12px;
-      color: #64748b;
-    }
-    .empty {
-      color: #64748b;
-      font-size: 13px;
-      padding: 8px 0;
-    }
+    .history-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #e2e8f0; }
+    .badge.heating { background: #fee2e2; color: #991b1b; }
+    .badge.hot { background: #ffedd5; color: #9a3412; }
+    .badge.cold { background: #dbeafe; color: #1e40af; }
+    .history-val { font-size: 18px; font-weight: 800; }
+    .history-time { font-size: 12px; color: #64748b; }
+    .empty { color: #64748b; font-size: 13px; padding: 8px 0; }
   </style>
 </head>
 <body>
@@ -267,20 +171,17 @@
     </div>
     <canvas id="canvas" style="display:none;"></canvas>
 
-    <div id="status" class="status">냉수·온수·난방을 누르면 버튼 없이 바로 카메라가 켜지고 자동 촬영됩니다.</div>
+    <div id="status" class="status">냉수·온수·난방을 누르면 카메라가 켜지고 자동 촬영·OCR 인식이 실행됩니다.</div>
 
     <div class="card">
       <h2>검침값 확인 및 저장</h2>
       <div class="row">
-        <input id="readingInput" type="text" inputmode="decimal" placeholder="예: 1234 또는 1234.5" />
+        <input id="readingInput" type="text" inputmode="numeric" placeholder="자동 인식된 숫자" />
         <button class="btn-primary" type="button" onclick="saveReading()">기록 저장</button>
         <button class="btn-outline" type="button" onclick="retakeNow()">다시 찍기</button>
       </div>
-      <div class="row" style="margin-top:8px;">
-        <input id="rawOcrInput" type="text" placeholder="OCR 원본 문자열 붙여넣기 테스트 (예: 7123.4)" />
-        <button class="btn-outline" type="button" onclick="applyOcrTest()">보정 적용</button>
-      </div>
-      <div id="prevInfo" style="margin-top:8px;font-size:12px;color:#64748b;">직전 검침값: 없음</div>
+      <div id="rawOcrInfo" style="margin-top:6px;font-size:12px;color:#475569;">OCR 원본: 없음</div>
+      <div id="prevInfo" style="margin-top:4px;font-size:12px;color:#64748b;">직전 검침값: 없음</div>
 
       <div id="previewWrap" class="preview-wrap">
         <div id="previewLabel" style="font-size:12px;color:#64748b;margin-bottom:6px;"></div>
@@ -312,7 +213,7 @@
       },
       heating: {
         label: "난방",
-        // 빛반사 방지: 난방 감도는 현재 값(1.0) 그대로 유지
+        // 빛반사 방지: 난방 감도는 현재 값(1.0) 유지
         exposureGain: 1.0,
         // 어두운 난방 구역 대응: 난방 상수만 밝게 보정
         constantBrightness: 1.45,
@@ -325,14 +226,15 @@
     let currentMode = "cold";
     let stream = null;
     let captureTimer = null;
-    let lastCapturedImage = "";
+    let ocrWorker = null;
+    let isRecognizing = false;
 
     const videoEl = document.getElementById("video");
     const canvasEl = document.getElementById("canvas");
     const roiBoxEl = document.getElementById("roiBox");
     const statusEl = document.getElementById("status");
     const readingInputEl = document.getElementById("readingInput");
-    const rawOcrInputEl = document.getElementById("rawOcrInput");
+    const rawOcrInfoEl = document.getElementById("rawOcrInfo");
     const prevInfoEl = document.getElementById("prevInfo");
     const previewWrapEl = document.getElementById("previewWrap");
     const previewLabelEl = document.getElementById("previewLabel");
@@ -353,8 +255,7 @@
     }
 
     function getLatestByMode(mode) {
-      const list = loadHistory();
-      return list.find((item) => item.mode === mode) || null;
+      return loadHistory().find((item) => item.mode === mode) || null;
     }
 
     function normalizeMeterReading(rawText, mode) {
@@ -404,6 +305,16 @@
       return best;
     }
 
+    async function getOcrWorker() {
+      if (ocrWorker) return ocrWorker;
+      statusEl.textContent = "숫자 인식 엔진 준비 중...";
+      ocrWorker = await Tesseract.createWorker("eng");
+      await ocrWorker.setParameters({
+        tessedit_char_whitelist: "0123456789.",
+      });
+      return ocrWorker;
+    }
+
     function renderSummaryAndHistory() {
       const list = loadHistory();
       ["cold", "hot", "heating"].forEach((mode) => {
@@ -440,10 +351,9 @@
         .join("");
     }
 
-    function saveReading(customValue) {
-      const raw = customValue !== undefined ? customValue : readingInputEl.value;
+    function saveReading() {
       const latest = getLatestByMode(currentMode);
-      const normalized = normalizeMeterReading(raw, currentMode);
+      const normalized = normalizeMeterReading(readingInputEl.value, currentMode);
       const finalValue = disambiguateSevenAndOne(normalized, latest ? latest.value : "");
       if (!finalValue) {
         statusEl.textContent = "저장할 검침 숫자를 입력하세요.";
@@ -464,8 +374,7 @@
     }
 
     function deleteHistory(id) {
-      const next = loadHistory().filter((item) => item.id !== id);
-      saveHistory(next);
+      saveHistory(loadHistory().filter((item) => item.id !== id));
       renderSummaryAndHistory();
     }
 
@@ -500,14 +409,6 @@
       URL.revokeObjectURL(url);
     }
 
-    function applyOcrTest() {
-      const latest = getLatestByMode(currentMode);
-      const normalized = normalizeMeterReading(rawOcrInputEl.value, currentMode);
-      const finalValue = disambiguateSevenAndOne(normalized, latest ? latest.value : "");
-      readingInputEl.value = finalValue;
-      statusEl.textContent = `${MODE_CONFIG[currentMode].label} 보정 결과: ${finalValue}`;
-    }
-
     function applyModeStyle(mode) {
       const cfg = MODE_CONFIG[mode];
       roiBoxEl.style.left = `${cfg.roi.left * 100}%`;
@@ -532,12 +433,14 @@
       }
     }
 
-    async function captureFrame(mode) {
+    async function captureAndOcr(mode) {
+      if (isRecognizing) return;
       if (!videoEl || videoEl.readyState < 2) {
-        captureTimer = setTimeout(() => captureFrame(mode), 200);
+        captureTimer = setTimeout(() => captureAndOcr(mode), 200);
         return;
       }
 
+      isRecognizing = true;
       const cfg = MODE_CONFIG[mode];
       const vw = videoEl.videoWidth || 1280;
       const vh = videoEl.videoHeight || 720;
@@ -559,11 +462,30 @@
       ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, sw, sh);
       ctx.restore();
 
-      lastCapturedImage = canvasEl.toDataURL("image/jpeg", 0.92);
-      previewImgEl.src = lastCapturedImage;
+      const dataUrl = canvasEl.toDataURL("image/jpeg", 0.92);
+      previewImgEl.src = dataUrl;
       previewWrapEl.style.display = "block";
       previewLabelEl.textContent = `${cfg.label} 캡처 완료 (감도 ${cfg.exposureGain}x 유지, 상수 밝기 ${cfg.constantBrightness}x)`;
-      statusEl.textContent = `${cfg.label} 자동 촬영 완료! 숫자를 확인하고 '기록 저장'을 누르세요.`;
+
+      try {
+        const worker = await getOcrWorker();
+        statusEl.textContent = `${cfg.label} 숫자 읽는 중...`;
+        const { data } = await worker.recognize(dataUrl);
+        const rawText = (data?.text || "").trim();
+        rawOcrInfoEl.textContent = `OCR 원본: ${rawText || "인식 없음"}`;
+
+        const latest = getLatestByMode(mode);
+        const normalized = normalizeMeterReading(rawText, mode);
+        const finalValue = disambiguateSevenAndOne(normalized, latest ? latest.value : "");
+        readingInputEl.value = finalValue;
+        statusEl.textContent = finalValue
+          ? `${cfg.label} 인식 완료: ${finalValue} (확인 후 '기록 저장')`
+          : `${cfg.label} 숫자를 못 읽었습니다. '다시 찍기' 또는 직접 입력하세요.`;
+      } catch (err) {
+        statusEl.textContent = `OCR 실패: ${err?.message || "직접 입력하세요."}`;
+      } finally {
+        isRecognizing = false;
+      }
     }
 
     async function selectMode(mode) {
@@ -592,8 +514,8 @@
 
         videoEl.srcObject = stream;
         await videoEl.play();
-        statusEl.textContent = `${MODE_CONFIG[mode].label} 바로 촬영 중...`;
-        captureTimer = setTimeout(() => captureFrame(mode), 450);
+        statusEl.textContent = `${MODE_CONFIG[mode].label} 자동 촬영 중...`;
+        captureTimer = setTimeout(() => captureAndOcr(mode), 450);
       } catch (err) {
         statusEl.textContent = `카메라 실행 실패: ${err?.message || "권한을 확인하세요."}`;
       }
