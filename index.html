@@ -3,40 +3,98 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>수도·난방 검침 자동 촬영</title>
+  <title>수도·난방 검침 통합 관리</title>
   <style>
     * { box-sizing: border-box; }
     body {
       margin: 0;
       padding: 16px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #f8fafc;
+      background: #f1f5f9;
       color: #0f172a;
     }
     .app {
-      max-width: 540px;
+      max-width: 680px;
       margin: 0 auto;
     }
-    .tabs {
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 20px;
+    }
+    .header-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+    }
+    .btn-sub {
+      padding: 8px 10px;
+      font-size: 13px;
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+    .btn-danger {
+      padding: 8px 10px;
+      font-size: 13px;
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .summary-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
       margin-bottom: 12px;
     }
+    .summary-card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .summary-card .label {
+      font-size: 12px;
+      color: #64748b;
+    }
+    .summary-card .value {
+      font-size: 20px;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+    .summary-card .meta {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
     .tab-btn {
       padding: 14px 8px;
       font-size: 17px;
-      font-weight: 700;
-      border-radius: 10px;
       border: 1px solid #cbd5e1;
       background: #ffffff;
       color: #0f172a;
-      cursor: pointer;
     }
     .tab-btn.active {
-      border: 2px solid #d92d20;
+      border: 2px solid #dc2626;
       background: #fef2f2;
-      color: #b42318;
+      color: #b91c1c;
     }
     .stage {
       position: relative;
@@ -59,57 +117,144 @@
       pointer-events: none;
     }
     .status {
-      margin-top: 10px;
+      margin-top: 8px;
       font-size: 14px;
       color: #334155;
+      font-weight: 600;
     }
-    .panel {
+    .card {
       margin-top: 12px;
-      padding: 12px;
       background: #ffffff;
       border: 1px solid #e2e8f0;
-      border-radius: 10px;
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .card h2 {
+      margin: 0 0 8px 0;
+      font-size: 15px;
     }
     .row {
       display: flex;
       gap: 8px;
+      flex-wrap: wrap;
       align-items: center;
-      margin-top: 8px;
     }
-    .row input {
+    .row input[type="text"],
+    .row input[type="number"] {
       flex: 1;
+      min-width: 160px;
       padding: 10px 12px;
       font-size: 18px;
       font-weight: 700;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
     }
-    .row button {
-      padding: 10px 14px;
+    .btn-primary {
+      padding: 11px 16px;
       font-size: 14px;
-      font-weight: 700;
-      border: none;
-      border-radius: 8px;
       background: #0f172a;
       color: #ffffff;
-      cursor: pointer;
     }
-    .preview-label {
-      margin-top: 12px;
-      font-size: 12px;
-      color: #64748b;
-      margin-bottom: 6px;
+    .btn-outline {
+      padding: 10px 12px;
+      font-size: 13px;
+      background: #ffffff;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
     }
-    .preview-img {
+    .preview-wrap {
+      margin-top: 10px;
+      display: none;
+    }
+    .preview-wrap img {
       width: 100%;
       border-radius: 10px;
       border: 1px solid #e2e8f0;
-      display: none;
+    }
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      background: #f8fafc;
+    }
+    .history-main {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #e2e8f0;
+    }
+    .badge.heating {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .badge.hot {
+      background: #ffedd5;
+      color: #9a3412;
+    }
+    .badge.cold {
+      background: #dbeafe;
+      color: #1e40af;
+    }
+    .history-val {
+      font-size: 18px;
+      font-weight: 800;
+    }
+    .history-time {
+      font-size: 12px;
+      color: #64748b;
+    }
+    .empty {
+      color: #64748b;
+      font-size: 13px;
+      padding: 8px 0;
     }
   </style>
 </head>
 <body>
   <div class="app">
+    <div class="header">
+      <h1>수도·난방 검침 관리</h1>
+      <div class="header-actions">
+        <button class="btn-sub" type="button" onclick="exportCsv()">CSV 저장</button>
+        <button class="btn-danger" type="button" onclick="clearAllHistory()">전체 초기화</button>
+      </div>
+    </div>
+
+    <div class="summary-grid">
+      <div class="summary-card">
+        <div class="label">냉수 최신</div>
+        <div id="sum-cold" class="value">-</div>
+        <div id="meta-cold" class="meta">기록 없음</div>
+      </div>
+      <div class="summary-card">
+        <div class="label">온수 최신</div>
+        <div id="sum-hot" class="value">-</div>
+        <div id="meta-hot" class="meta">기록 없음</div>
+      </div>
+      <div class="summary-card">
+        <div class="label">난방 최신</div>
+        <div id="sum-heating" class="value">-</div>
+        <div id="meta-heating" class="meta">기록 없음</div>
+      </div>
+    </div>
+
     <div class="tabs">
       <button id="btn-cold" class="tab-btn active" type="button" onclick="selectMode('cold')">냉수</button>
       <button id="btn-hot" class="tab-btn" type="button" onclick="selectMode('hot')">온수</button>
@@ -120,22 +265,33 @@
       <video id="video" playsinline muted></video>
       <div id="roiBox" class="roi-box"></div>
     </div>
-
     <canvas id="canvas" style="display:none;"></canvas>
 
-    <div id="status" class="status">냉수·온수·난방을 누르면 바로 카메라가 켜지고 자동 촬영됩니다.</div>
+    <div id="status" class="status">냉수·온수·난방을 누르면 버튼 없이 바로 카메라가 켜지고 자동 촬영됩니다.</div>
 
-    <div class="panel">
-      <div style="font-size:13px;color:#475569;">인식/보정 검침값 (OCR 연결 전 수동 확인 가능)</div>
+    <div class="card">
+      <h2>검침값 확인 및 저장</h2>
       <div class="row">
-        <input id="readingInput" type="text" inputmode="numeric" placeholder="검침값" />
-        <button type="button" onclick="saveCurrentReading()">저장</button>
+        <input id="readingInput" type="text" inputmode="decimal" placeholder="예: 1234 또는 1234.5" />
+        <button class="btn-primary" type="button" onclick="saveReading()">기록 저장</button>
+        <button class="btn-outline" type="button" onclick="retakeNow()">다시 찍기</button>
+      </div>
+      <div class="row" style="margin-top:8px;">
+        <input id="rawOcrInput" type="text" placeholder="OCR 원본 문자열 붙여넣기 테스트 (예: 7123.4)" />
+        <button class="btn-outline" type="button" onclick="applyOcrTest()">보정 적용</button>
       </div>
       <div id="prevInfo" style="margin-top:8px;font-size:12px;color:#64748b;">직전 검침값: 없음</div>
+
+      <div id="previewWrap" class="preview-wrap">
+        <div id="previewLabel" style="font-size:12px;color:#64748b;margin-bottom:6px;"></div>
+        <img id="previewImg" alt="캡처된 계량기 영역" />
+      </div>
     </div>
 
-    <div id="previewLabel" class="preview-label" style="display:none;"></div>
-    <img id="previewImg" class="preview-img" alt="캡처된 ROI" />
+    <div class="card">
+      <h2>검침 기록 목록</h2>
+      <div id="historyList" class="history-list"></div>
+    </div>
   </div>
 
   <script>
@@ -165,61 +321,40 @@
       },
     };
 
-    const STORAGE_KEY = "meter_prev_readings_v1";
+    const STORAGE_KEY = "meter_history_full_v1";
     let currentMode = "cold";
     let stream = null;
     let captureTimer = null;
+    let lastCapturedImage = "";
 
     const videoEl = document.getElementById("video");
     const canvasEl = document.getElementById("canvas");
     const roiBoxEl = document.getElementById("roiBox");
     const statusEl = document.getElementById("status");
     const readingInputEl = document.getElementById("readingInput");
+    const rawOcrInputEl = document.getElementById("rawOcrInput");
     const prevInfoEl = document.getElementById("prevInfo");
+    const previewWrapEl = document.getElementById("previewWrap");
     const previewLabelEl = document.getElementById("previewLabel");
     const previewImgEl = document.getElementById("previewImg");
+    const historyListEl = document.getElementById("historyList");
 
-    function loadPrevReadings() {
+    function loadHistory() {
       try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        return Array.isArray(parsed) ? parsed : [];
       } catch {
-        return {};
+        return [];
       }
     }
 
-    function savePrevReadingValue(mode, value) {
-      const prev = loadPrevReadings();
-      prev[mode] = value;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(prev));
-      updatePrevInfo();
+    function saveHistory(list) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
     }
 
-    function updatePrevInfo() {
-      const prev = loadPrevReadings();
-      const val = prev[currentMode];
-      prevInfoEl.textContent = `직전 검침값 (${MODE_CONFIG[currentMode].label}): ${val || "없음"}`;
-    }
-
-    function saveCurrentReading() {
-      const normalized = normalizeMeterReading(readingInputEl.value, currentMode);
-      readingInputEl.value = normalized;
-      if (normalized) {
-        savePrevReadingValue(currentMode, normalized);
-        statusEl.textContent = `${MODE_CONFIG[currentMode].label} 검침값 ${normalized} 저장 완료`;
-      }
-    }
-
-    function applyRoiAndPreviewStyle(mode) {
-      const cfg = MODE_CONFIG[mode];
-      roiBoxEl.style.left = `${cfg.roi.left * 100}%`;
-      roiBoxEl.style.top = `${cfg.roi.top * 100}%`;
-      roiBoxEl.style.width = `${cfg.roi.width * 100}%`;
-      roiBoxEl.style.height = `${cfg.roi.height * 100}%`;
-      videoEl.style.filter = `brightness(${cfg.exposureGain})`;
-
-      document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.remove("active"));
-      document.getElementById(`btn-${mode}`).classList.add("active");
-      updatePrevInfo();
+    function getLatestByMode(mode) {
+      const list = loadHistory();
+      return list.find((item) => item.mode === mode) || null;
     }
 
     function normalizeMeterReading(rawText, mode) {
@@ -236,7 +371,6 @@
       } else if (cleaned.includes(".")) {
         cleaned = cleaned.split(".")[0];
       }
-
       return cleaned;
     }
 
@@ -270,6 +404,123 @@
       return best;
     }
 
+    function renderSummaryAndHistory() {
+      const list = loadHistory();
+      ["cold", "hot", "heating"].forEach((mode) => {
+        const latest = list.find((item) => item.mode === mode);
+        document.getElementById(`sum-${mode}`).textContent = latest ? latest.value : "-";
+        document.getElementById(`meta-${mode}`).textContent = latest
+          ? new Date(latest.timestamp).toLocaleString("ko-KR")
+          : "기록 없음";
+      });
+
+      const latestMode = getLatestByMode(currentMode);
+      prevInfoEl.textContent = `직전 검침값 (${MODE_CONFIG[currentMode].label}): ${
+        latestMode ? latestMode.value : "없음"
+      }`;
+
+      if (!list.length) {
+        historyListEl.innerHTML = '<div class="empty">아직 저장된 검침 기록이 없습니다.</div>';
+        return;
+      }
+
+      historyListEl.innerHTML = list
+        .map(
+          (item) => `
+          <div class="history-item">
+            <div class="history-main">
+              <span class="badge ${item.mode}">${MODE_CONFIG[item.mode].label}</span>
+              <span class="history-val">${item.value}</span>
+              <span class="history-time">${new Date(item.timestamp).toLocaleString("ko-KR")}</span>
+            </div>
+            <button class="btn-sub" type="button" onclick="deleteHistory('${item.id}')">삭제</button>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    function saveReading(customValue) {
+      const raw = customValue !== undefined ? customValue : readingInputEl.value;
+      const latest = getLatestByMode(currentMode);
+      const normalized = normalizeMeterReading(raw, currentMode);
+      const finalValue = disambiguateSevenAndOne(normalized, latest ? latest.value : "");
+      if (!finalValue) {
+        statusEl.textContent = "저장할 검침 숫자를 입력하세요.";
+        return;
+      }
+
+      const list = loadHistory();
+      list.unshift({
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        mode: currentMode,
+        value: finalValue,
+        timestamp: Date.now(),
+      });
+      saveHistory(list);
+      readingInputEl.value = finalValue;
+      renderSummaryAndHistory();
+      statusEl.textContent = `${MODE_CONFIG[currentMode].label} 검침값 ${finalValue} 저장 완료`;
+    }
+
+    function deleteHistory(id) {
+      const next = loadHistory().filter((item) => item.id !== id);
+      saveHistory(next);
+      renderSummaryAndHistory();
+    }
+
+    function clearAllHistory() {
+      if (!confirm("모든 검침 기록을 초기화할까요?")) return;
+      localStorage.removeItem(STORAGE_KEY);
+      renderSummaryAndHistory();
+      statusEl.textContent = "전체 검침 기록이 초기화되었습니다.";
+    }
+
+    function exportCsv() {
+      const list = loadHistory();
+      if (!list.length) {
+        statusEl.textContent = "내보낼 검침 기록이 없습니다.";
+        return;
+      }
+      const rows = [
+        ["구분", "검침값", "기록일시"],
+        ...list.map((item) => [
+          MODE_CONFIG[item.mode].label,
+          item.value,
+          new Date(item.timestamp).toLocaleString("ko-KR"),
+        ]),
+      ];
+      const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `meter_history_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function applyOcrTest() {
+      const latest = getLatestByMode(currentMode);
+      const normalized = normalizeMeterReading(rawOcrInputEl.value, currentMode);
+      const finalValue = disambiguateSevenAndOne(normalized, latest ? latest.value : "");
+      readingInputEl.value = finalValue;
+      statusEl.textContent = `${MODE_CONFIG[currentMode].label} 보정 결과: ${finalValue}`;
+    }
+
+    function applyModeStyle(mode) {
+      const cfg = MODE_CONFIG[mode];
+      roiBoxEl.style.left = `${cfg.roi.left * 100}%`;
+      roiBoxEl.style.top = `${cfg.roi.top * 100}%`;
+      roiBoxEl.style.width = `${cfg.roi.width * 100}%`;
+      roiBoxEl.style.height = `${cfg.roi.height * 100}%`;
+      videoEl.style.filter = `brightness(${cfg.exposureGain})`;
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.remove("active"));
+      document.getElementById(`btn-${mode}`).classList.add("active");
+      renderSummaryAndHistory();
+    }
+
     function stopCamera() {
       if (captureTimer) {
         clearTimeout(captureTimer);
@@ -283,14 +534,13 @@
 
     async function captureFrame(mode) {
       if (!videoEl || videoEl.readyState < 2) {
-        captureTimer = setTimeout(() => captureFrame(mode), 250);
+        captureTimer = setTimeout(() => captureFrame(mode), 200);
         return;
       }
 
       const cfg = MODE_CONFIG[mode];
       const vw = videoEl.videoWidth || 1280;
       const vh = videoEl.videoHeight || 720;
-
       const sx = Math.floor(vw * cfg.roi.left);
       const sy = Math.floor(vh * cfg.roi.top);
       const sw = Math.floor(vw * cfg.roi.width);
@@ -309,29 +559,16 @@
       ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, sw, sh);
       ctx.restore();
 
-      const dataUrl = canvasEl.toDataURL("image/jpeg", 0.92);
-      previewImgEl.src = dataUrl;
-      previewImgEl.style.display = "block";
-      previewLabelEl.style.display = "block";
+      lastCapturedImage = canvasEl.toDataURL("image/jpeg", 0.92);
+      previewImgEl.src = lastCapturedImage;
+      previewWrapEl.style.display = "block";
       previewLabelEl.textContent = `${cfg.label} 캡처 완료 (감도 ${cfg.exposureGain}x 유지, 상수 밝기 ${cfg.constantBrightness}x)`;
-
-      // 실제 OCR 연동 시 rawOcr 문자열을 넘기세요.
-      const rawOcr = "";
-      if (!rawOcr) {
-        statusEl.textContent = `${cfg.label} 자동 촬영 완료. OCR 문자열이 연결되면 자동 보정됩니다.`;
-        return;
-      }
-
-      const prevReadings = loadPrevReadings();
-      const normalized = normalizeMeterReading(rawOcr, mode);
-      const finalValue = disambiguateSevenAndOne(normalized, prevReadings[mode]);
-      readingInputEl.value = finalValue;
-      statusEl.textContent = `${cfg.label} 인식 완료: ${finalValue}`;
+      statusEl.textContent = `${cfg.label} 자동 촬영 완료! 숫자를 확인하고 '기록 저장'을 누르세요.`;
     }
 
     async function selectMode(mode) {
       currentMode = mode;
-      applyRoiAndPreviewStyle(mode);
+      applyModeStyle(mode);
       statusEl.textContent = `${MODE_CONFIG[mode].label} 카메라 켜는 중...`;
       stopCamera();
 
@@ -355,15 +592,19 @@
 
         videoEl.srcObject = stream;
         await videoEl.play();
-        statusEl.textContent = `${MODE_CONFIG[mode].label} 자동 촬영 중...`;
-        captureTimer = setTimeout(() => captureFrame(mode), 600);
+        statusEl.textContent = `${MODE_CONFIG[mode].label} 바로 촬영 중...`;
+        captureTimer = setTimeout(() => captureFrame(mode), 450);
       } catch (err) {
         statusEl.textContent = `카메라 실행 실패: ${err?.message || "권한을 확인하세요."}`;
       }
     }
 
+    function retakeNow() {
+      selectMode(currentMode);
+    }
+
     window.addEventListener("beforeunload", stopCamera);
-    applyRoiAndPreviewStyle(currentMode);
+    applyModeStyle(currentMode);
   </script>
 </body>
 </html>
