@@ -2,268 +2,395 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>수도·난방 검침 자동 OCR</title>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>스마트 계량기 검침 (XpHUB)</title>
   <style>
-    * { box-sizing: border-box; }
-    body {
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --accent: #f59e0b;
+      --ok: #16a34a;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
       margin: 0;
-      padding: 16px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #f1f5f9;
-      color: #0f172a;
+      padding: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
     }
-    .app { max-width: 680px; margin: 0 auto; }
-    .header {
+    .app {
+      max-width: 540px;
+      margin: 0 auto;
+      min-height: 100dvh;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
+      flex-direction: column;
       gap: 8px;
-      margin-bottom: 12px;
-      flex-wrap: wrap;
+      padding: 8px;
     }
-    .header h1 { margin: 0; font-size: 20px; }
-    .header-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-    button {
-      cursor: pointer;
-      border: none;
-      border-radius: 8px;
+    .panel {
+      background: var(--card);
+      color: #fff;
+      border-radius: 12px;
+      padding: 8px;
+    }
+    .row { display: flex; gap: 6px; align-items: center; }
+    .row + .row { margin-top: 6px; }
+    select, button, input {
+      font-family: inherit;
+      border-radius: 10px;
+      border: 0;
       font-weight: 700;
     }
-    .btn-sub { padding: 8px 10px; font-size: 13px; background: #e2e8f0; color: #0f172a; }
-    .btn-danger { padding: 8px 10px; font-size: 13px; background: #fee2e2; color: #991b1b; }
-    .summary-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 12px;
+    select {
+      background: #334155;
+      color: #fff;
+      padding: 8px 10px;
+      font-size: 16px;
     }
-    .summary-card {
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 10px;
-      padding: 10px;
-    }
-    .summary-card .label { font-size: 12px; color: #64748b; }
-    .summary-card .value { font-size: 20px; font-weight: 800; margin-top: 2px; }
-    .summary-card .meta { font-size: 11px; color: #94a3b8; margin-top: 2px; }
-    .tabs {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-    .tab-btn {
-      padding: 14px 8px;
-      font-size: 17px;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
-      color: #0f172a;
-    }
-    .tab-btn.active {
-      border: 2px solid #dc2626;
-      background: #fef2f2;
-      color: #b91c1c;
-    }
-    .stage {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 4 / 3;
-      background: #000000;
-      border-radius: 12px;
-      overflow: hidden;
-    }
-    video { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .roi-box {
-      position: absolute;
-      border: 3px solid #ef4444;
-      border-radius: 6px;
-      pointer-events: none;
-    }
-    .status { margin-top: 8px; font-size: 14px; color: #334155; font-weight: 600; }
-    .card {
-      margin-top: 12px;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 14px;
-    }
-    .card h2 { margin: 0 0 8px 0; font-size: 15px; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .row input[type="text"] {
+    .line-btn {
       flex: 1;
-      min-width: 160px;
-      padding: 10px 12px;
-      font-size: 18px;
-      font-weight: 700;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
+      padding: 8px 6px;
+      font-size: 15px;
+      background: #334155;
+      color: #e2e8f0;
     }
-    .btn-primary { padding: 11px 16px; font-size: 14px; background: #0f172a; color: #ffffff; }
-    .btn-outline {
+    .line-btn.active { background: var(--accent); color: #0f172a; }
+    .nav-btn {
       padding: 10px 12px;
-      font-size: 13px;
-      background: #ffffff;
-      color: #0f172a;
-      border: 1px solid #cbd5e1;
+      font-size: 16px;
+      background: #334155;
+      color: #fff;
+      white-space: nowrap;
     }
-    .preview-wrap { margin-top: 10px; display: none; }
-    .preview-wrap img { width: 100%; border-radius: 10px; border: 1px solid #e2e8f0; }
-    .history-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-    .history-item {
+    .room-label {
+      flex: 1;
+      text-align: center;
+      font-size: 20px;
+      line-height: 1.15;
+    }
+    .room-sub { display: block; font-size: 12px; color: #cbd5e1; font-weight: 500; }
+
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .tab {
+      background: #f8fafc;
+      border: 2px solid #cbd5e1;
+      padding: 8px 4px;
+      font-size: 15px;
       display: flex;
-      justify-content: space-between;
+      justify-content: center;
       align-items: center;
-      gap: 10px;
-      padding: 10px 12px;
-      border: 1px solid #e2e8f0;
+      gap: 4px;
+    }
+    .tab.active { border-color: var(--primary); background: #eff6ff; }
+    .badge {
+      background: #e2e8f0;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+    .tab.done .badge { background: #dcfce7; color: #166534; }
+
+    .stage {
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+    .preview-box {
+      position: relative;
+      background: #000;
       border-radius: 10px;
+      overflow: hidden;
+      min-height: 220px;
+      max-height: 320px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .preview-box img, .preview-box video {
+      width: 100%;
+      height: 100%;
+      max-height: 320px;
+      object-fit: contain;
+    }
+    .tag {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: rgba(15, 23, 42, 0.85);
+      color: #fff;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 14px;
+      z-index: 2;
+    }
+    .guide {
+      position: absolute;
+      left: 4%;
+      right: 4%;
+      top: 28%;
+      height: 42%;
+      border: 3px dashed #facc15;
+      border-radius: 8px;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .cam-actions { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; }
+    .btn-guide { background: var(--accent); color: #0f172a; padding: 12px 8px; font-size: 16px; }
+    .btn-cam { background: #334155; color: #fff; padding: 12px 8px; font-size: 14px; }
+    .btn-capture {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 3;
+      background: #facc15;
+      color: #0f172a;
+      padding: 12px 22px;
+      font-size: 17px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    }
+    .btn-stop {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      z-index: 3;
+      background: rgba(15,23,42,0.85);
+      color: #fff;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+
+    .input-wrap {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      border: 2px solid #0f172a;
+      border-radius: 12px;
+      padding: 6px 8px;
       background: #f8fafc;
     }
-    .history-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .badge { padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #e2e8f0; }
-    .badge.heating { background: #fee2e2; color: #991b1b; }
-    .badge.hot { background: #ffedd5; color: #9a3412; }
-    .badge.cold { background: #dbeafe; color: #1e40af; }
-    .history-val { font-size: 18px; font-weight: 800; }
-    .history-time { font-size: 12px; color: #64748b; }
-    .empty { color: #64748b; font-size: 13px; padding: 8px 0; }
+    .input-wrap input {
+      flex: 1;
+      width: 100%;
+      font-size: 30px;
+      letter-spacing: 2px;
+      padding: 4px 8px;
+      background: transparent;
+      color: #0f172a;
+      text-align: center;
+    }
+    .btn-clear { background: #fee2e2; color: var(--danger); padding: 12px 14px; font-size: 16px; }
+    .status { min-height: 20px; text-align: center; font-size: 14px; color: #334155; font-weight: 700; }
+    .status.err { color: var(--danger); }
+
+    .move-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-step { background: #e2e8f0; color: #0f172a; padding: 13px 10px; font-size: 16px; }
+    .btn-step.primary { background: var(--primary); color: #fff; }
+
+    .bottom-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-list { background: #1e293b; color: #fff; padding: 14px 10px; font-size: 16px; }
+    .btn-csv { background: #059669; color: #fff; padding: 14px 10px; font-size: 16px; }
+    button:disabled { opacity: 0.55; }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      z-index: 50;
+    }
+    .modal.open { display: flex; }
+    .modal-box {
+      background: #fff;
+      width: 100%;
+      max-width: 520px;
+      max-height: 85dvh;
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .list-scroll { overflow: auto; flex: 1; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px; text-align: center; }
+    th { background: #f1f5f9; }
   </style>
 </head>
 <body>
   <div class="app">
-    <div class="header">
-      <h1>수도·난방 검침 관리</h1>
-      <div class="header-actions">
-        <button class="btn-sub" type="button" onclick="exportCsv()">CSV 저장</button>
-        <button class="btn-danger" type="button" onclick="clearAllHistory()">전체 초기화</button>
+    <div class="panel">
+      <div class="row">
+        <select id="dongSelect">
+          <option value="501">501동</option>
+          <option value="502">502동</option>
+          <option value="503">503동</option>
+          <option value="504">504동</option>
+          <option value="505">505동</option>
+          <option value="506">506동</option>
+        </select>
+        <button id="dirBtn" class="nav-btn" type="button">↓ 15층→1층</button>
+        <button id="line12Btn" class="line-btn active" type="button">1·2라인</button>
+        <button id="line34Btn" class="line-btn" type="button">3·4라인</button>
       </div>
-    </div>
-
-    <div class="summary-grid">
-      <div class="summary-card">
-        <div class="label">냉수 최신</div>
-        <div id="sum-cold" class="value">-</div>
-        <div id="meta-cold" class="meta">기록 없음</div>
-      </div>
-      <div class="summary-card">
-        <div class="label">온수 최신</div>
-        <div id="sum-hot" class="value">-</div>
-        <div id="meta-hot" class="meta">기록 없음</div>
-      </div>
-      <div class="summary-card">
-        <div class="label">난방 최신</div>
-        <div id="sum-heating" class="value">-</div>
-        <div id="meta-heating" class="meta">기록 없음</div>
+      <div class="row">
+        <button id="prevRoomBtn" class="nav-btn" type="button">◀ 이전</button>
+        <div id="roomTitle" class="room-label">1505호<span class="room-sub">복도식 · 15층</span></div>
+        <button id="nextRoomBtn" class="nav-btn" type="button">다음 ▶</button>
       </div>
     </div>
 
     <div class="tabs">
-      <button id="btn-cold" class="tab-btn active" type="button" onclick="selectMode('cold')">냉수</button>
-      <button id="btn-hot" class="tab-btn" type="button" onclick="selectMode('hot')">온수</button>
-      <button id="btn-heating" class="tab-btn" type="button" onclick="selectMode('heating')">난방</button>
+      <button class="tab active" data-meter="heating" type="button">🔥 난방 <span class="badge" id="badge-heating">-</span></button>
+      <button class="tab" data-meter="hot" type="button">♨️ 온수 <span class="badge" id="badge-hot">-</span></button>
+      <button class="tab" data-meter="cold" type="button">💧 냉수 <span class="badge" id="badge-cold">-</span></button>
     </div>
 
     <div class="stage">
-      <video id="video" playsinline muted></video>
-      <div id="roiBox" class="roi-box"></div>
-    </div>
-    <canvas id="canvas" style="display:none;"></canvas>
-
-    <div id="status" class="status">냉수·온수·난방을 누르면 카메라가 켜지고 자동 촬영·OCR 인식이 실행됩니다.</div>
-
-    <div class="card">
-      <h2>검침값 확인 및 저장</h2>
-      <div class="row">
-        <input id="readingInput" type="text" inputmode="numeric" placeholder="자동 인식된 숫자" />
-        <button class="btn-primary" type="button" onclick="saveReading()">기록 저장</button>
-        <button class="btn-outline" type="button" onclick="retakeNow()">다시 찍기</button>
+      <div class="preview-box">
+        <div class="tag" id="meterTag">1. 난방 계량기</div>
+        <div class="guide" id="guideBox" style="display:none;"></div>
+        <video id="videoEl" playsinline autoplay muted style="display:none;"></video>
+        <img id="imgEl" alt="계량기 사진" style="display:none;" />
+        <button id="captureBtn" class="btn-capture" type="button" style="display:none;">● 촬영 및 AI 인식</button>
+        <button id="stopCamBtn" class="btn-stop" type="button" style="display:none;">닫기</button>
       </div>
-      <div id="rawOcrInfo" style="margin-top:6px;font-size:12px;color:#475569;">OCR 원본: 없음</div>
-      <div id="prevInfo" style="margin-top:4px;font-size:12px;color:#64748b;">직전 검침값: 없음</div>
 
-      <div id="previewWrap" class="preview-wrap">
-        <div id="previewLabel" style="font-size:12px;color:#64748b;margin-bottom:6px;"></div>
-        <img id="previewImg" alt="캡처된 계량기 영역" />
+      <div class="cam-actions">
+        <button id="guideCamBtn" class="btn-guide" type="button">📷 가이드 촬영</button>
+        <button id="nativeCamBtn" class="btn-cam" type="button">기본카메라</button>
+        <button id="pickFileBtn" class="btn-cam" type="button">사진선택</button>
+      </div>
+      <input id="nativeCamInput" type="file" accept="image/*" capture="environment" hidden />
+      <input id="pickFileInput" type="file" accept="image/*" hidden />
+
+      <div class="input-wrap">
+        <input id="readingInput" type="text" inputmode="numeric" placeholder="숫자 입력 (자동저장)" />
+        <button id="clearReadingBtn" class="btn-clear" type="button">지우기</button>
+      </div>
+      <div id="statusText" class="status"></div>
+
+      <div class="move-bar">
+        <button id="prevMeterBtn" class="btn-step" type="button">◀ 이전 항목</button>
+        <button id="nextMeterBtn" class="btn-step primary" type="button">다음 항목/세대 ▶</button>
       </div>
     </div>
 
-    <div class="card">
-      <h2>검침 기록 목록</h2>
-      <div id="historyList" class="history-list"></div>
+    <div class="bottom-bar">
+      <button id="openListBtn" class="btn-list" type="button">📋 내역 보기 (<span id="savedCount">0</span>세대)</button>
+      <button id="exportCsvBtn" class="btn-csv" type="button">⬇ 엑셀 저장</button>
+    </div>
+  </div>
+
+  <div id="listModal" class="modal">
+    <div class="modal-box">
+      <div class="row" style="justify-content:space-between;">
+        <strong>검침 내역</strong>
+        <button id="closeListBtn" class="nav-btn" type="button">닫기</button>
+      </div>
+      <div class="list-scroll">
+        <table>
+          <thead>
+            <tr><th>동</th><th>호</th><th>난방</th><th>온수</th><th>냉수</th></tr>
+          </thead>
+          <tbody id="listBody"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 
   <script>
-    const MODE_CONFIG = {
-      cold: {
-        label: "냉수",
-        exposureGain: 1.0,
-        constantBrightness: 1.0,
-        contrast: 1.05,
-        roi: { left: 0.08, top: 0.34, width: 0.84, height: 0.32 },
+    const STORAGE_KEY = "xphub_meter_records_v1";
+    const MAX_SIDE = 960;
+    const JPEG_QUALITY = 0.72;
+
+    const DONG_CONFIG = {
+      "501": { type: "corridor", maxFloor: 15 },
+      "502": { type: "lines", lines: { "12": 15, "34": 15 } },
+      "503": { type: "lines", lines: { "12": 10, "34": 9 } },
+      "504": { type: "lines", lines: { "12": 11, "34": 11 } },
+      "505": { type: "lines", lines: { "12": 11, "34": 11 } },
+      "506": { type: "lines", lines: { "12": 15, "34": 15 } }
+    };
+
+    const METER_ORDER = ["heating", "hot", "cold"];
+    const METER_META = {
+      heating: {
+        label: "1. 난방 계량기",
+        name: "난방",
+        torch: false,
+        exposureGain: 1.0,       // 빛반사 방지: 현재 감도 유지
+        constantBrightness: 1.45, // 어두운 난방 구역: 난방 상수만 밝게
+        contrast: 1.18,
+        next: "hot",
+        prev: null
       },
       hot: {
-        label: "온수",
+        label: "2. 온수 계량기",
+        name: "온수",
+        torch: true,
         exposureGain: 1.0,
         constantBrightness: 1.05,
         contrast: 1.08,
-        roi: { left: 0.08, top: 0.34, width: 0.84, height: 0.32 },
+        next: "cold",
+        prev: "heating"
       },
-      heating: {
-        label: "난방",
-        // 빛반사 방지: 난방 감도는 현재 값(1.0) 유지
+      cold: {
+        label: "3. 냉수 계량기",
+        name: "냉수",
+        torch: true,
         exposureGain: 1.0,
-        // 어두운 난방 구역 대응: 난방 상수만 밝게 보정
-        constantBrightness: 1.45,
-        contrast: 1.18,
-        roi: { left: 0.04, top: 0.32, width: 0.92, height: 0.36 },
-      },
+        constantBrightness: 1.0,
+        contrast: 1.05,
+        next: null,
+        prev: "hot"
+      }
     };
 
-    const STORAGE_KEY = "meter_history_full_v1";
-    let currentMode = "cold";
-    let stream = null;
-    let captureTimer = null;
-    let ocrWorker = null;
-    let isRecognizing = false;
+    const state = {
+      dong: "501",
+      lineGroup: "12",
+      descFloors: true,
+      roomIdx: 0,
+      meter: "heating",
+      records: loadRecords(),
+      stream: null,
+      isReading: false,
+      lastPreviewUrl: ""
+    };
 
-    const videoEl = document.getElementById("video");
-    const canvasEl = document.getElementById("canvas");
-    const roiBoxEl = document.getElementById("roiBox");
-    const statusEl = document.getElementById("status");
-    const readingInputEl = document.getElementById("readingInput");
-    const rawOcrInfoEl = document.getElementById("rawOcrInfo");
-    const prevInfoEl = document.getElementById("prevInfo");
-    const previewWrapEl = document.getElementById("previewWrap");
-    const previewLabelEl = document.getElementById("previewLabel");
-    const previewImgEl = document.getElementById("previewImg");
-    const historyListEl = document.getElementById("historyList");
-
-    function loadHistory() {
+    function loadRecords() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); }
+      catch { return {}; }
+    }
+    function saveRecords() {
       try {
-        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-        return Array.isArray(parsed) ? parsed : [];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.records));
       } catch {
-        return [];
+        setStatus("브라우저 저장공간이 가득 찼습니다. 엑셀 저장 후 정리해 주세요.", true);
       }
     }
 
-    function saveHistory(list) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    }
+    function normalizeReadingByMeter(rawValue, meter) {
+      let cleaned = String(rawValue || "").replace(/[^\d.]/g, "");
+      if (!cleaned) return "";
 
-    function getLatestByMode(mode) {
-      return loadHistory().find((item) => item.mode === mode) || null;
-    }
-
-    function normalizeMeterReading(rawText, mode) {
-      let cleaned = String(rawText || "")
-        .replace(/\s+/g, "")
-        .replace(/[^0-9.]/g, "");
-
-      if (mode === "heating") {
+      if (meter === "heating") {
         if (cleaned.includes(".")) {
           cleaned = cleaned.split(".")[0];
         } else if (cleaned.length >= 2) {
@@ -272,17 +399,18 @@
       } else if (cleaned.includes(".")) {
         cleaned = cleaned.split(".")[0];
       }
-      return cleaned;
+
+      return cleaned.replace(/[^\d]/g, "");
     }
 
-    function disambiguateSevenAndOne(digits, prevReading) {
-      if (!digits || !prevReading || prevReading.length !== digits.length) return digits;
-      const prevNum = Number(prevReading);
+    function disambiguateSevenAndOne(digits, prevDigits) {
+      if (!digits || !prevDigits || digits.length !== prevDigits.length) return digits;
+      const prevNum = Number(prevDigits);
       if (Number.isNaN(prevNum)) return digits;
 
       const candidates = new Set([digits]);
       const chars = digits.split("");
-      for (let i = 0; i < chars.length; i += 1) {
+      for (let i = 0; i < chars.length; i++) {
         if (chars[i] === "1" || chars[i] === "7") {
           const copy = [...chars];
           copy[i] = chars[i] === "1" ? "7" : "1";
@@ -305,228 +433,423 @@
       return best;
     }
 
-    async function getOcrWorker() {
-      if (ocrWorker) return ocrWorker;
-      statusEl.textContent = "숫자 인식 엔진 준비 중...";
-      ocrWorker = await Tesseract.createWorker("eng");
-      await ocrWorker.setParameters({
-        tessedit_char_whitelist: "0123456789.",
-      });
-      return ocrWorker;
+    function writeReadingRealtime(rawValue, meter = state.meter) {
+      const digits = String(rawValue || "").replace(/[^\d]/g, "");
+      const room = currentRoom();
+      const key = roomKey(room);
+      state.records[key] = state.records[key] || { dong: state.dong, ho: room.ho };
+      if (digits) {
+        state.records[key][meter] = digits;
+      } else {
+        delete state.records[key][meter];
+      }
+      saveRecords();
+      updateBadgesAndCount();
+      return digits;
     }
 
-    function renderSummaryAndHistory() {
-      const list = loadHistory();
-      ["cold", "hot", "heating"].forEach((mode) => {
-        const latest = list.find((item) => item.mode === mode);
-        document.getElementById(`sum-${mode}`).textContent = latest ? latest.value : "-";
-        document.getElementById(`meta-${mode}`).textContent = latest
-          ? new Date(latest.timestamp).toLocaleString("ko-KR")
-          : "기록 없음";
-      });
+    function updateBadgesAndCount() {
+      const room = currentRoom();
+      const rec = state.records[roomKey(room)] || {};
+      for (const k of METER_ORDER) {
+        const tab = document.querySelector(`.tab[data-meter="${k}"]`);
+        const badge = document.getElementById(`badge-${k}`);
+        tab.classList.toggle("active", state.meter === k);
+        tab.classList.toggle("done", Boolean(rec[k]));
+        badge.textContent = rec[k] || "-";
+      }
+      const completedRooms = Object.values(state.records).filter(r => r.heating || r.hot || r.cold).length;
+      document.getElementById("savedCount").textContent = completedRooms;
+    }
 
-      const latestMode = getLatestByMode(currentMode);
-      prevInfoEl.textContent = `직전 검침값 (${MODE_CONFIG[currentMode].label}): ${
-        latestMode ? latestMode.value : "없음"
-      }`;
+    function getDongConfig(dong = state.dong) {
+      return DONG_CONFIG[dong] || DONG_CONFIG["502"];
+    }
 
-      if (!list.length) {
-        historyListEl.innerHTML = '<div class="empty">아직 저장된 검침 기록이 없습니다.</div>';
-        return;
+    function getActiveMaxFloor(dong = state.dong, lineGroup = state.lineGroup) {
+      const cfg = getDongConfig(dong);
+      if (cfg.type === "corridor") return cfg.maxFloor;
+      return cfg.lines[lineGroup] || 15;
+    }
+
+    function buildRooms() {
+      const cfg = getDongConfig();
+      const maxFloor = getActiveMaxFloor();
+      const floors = [];
+      for (let f = maxFloor; f >= 1; f--) floors.push(f);
+      if (!state.descFloors) floors.reverse();
+
+      const rooms = [];
+      if (cfg.type === "corridor") {
+        for (const f of floors) {
+          for (let h = 5; h >= 1; h--) {
+            rooms.push({ ho: `${f}${String(h).padStart(2, "0")}`, desc: `복도식 · ${f}층` });
+          }
+        }
+      } else {
+        const units = state.lineGroup === "12" ? [2, 1] : [4, 3];
+        for (const f of floors) {
+          for (const h of units) {
+            rooms.push({
+              ho: `${f}${String(h).padStart(2, "0")}`,
+              desc: `${state.lineGroup === "12" ? "1·2라인" : "3·4라인"} · ${f}층`
+            });
+          }
+        }
+      }
+      return rooms;
+    }
+
+    function currentRoom() {
+      const rooms = buildRooms();
+      if (state.roomIdx >= rooms.length) state.roomIdx = 0;
+      if (state.roomIdx < 0) state.roomIdx = rooms.length - 1;
+      return rooms[state.roomIdx];
+    }
+
+    function roomKey(room = currentRoom()) {
+      return `${state.dong}-${room.ho}`;
+    }
+
+    function setStatus(msg, isErr = false) {
+      const el = document.getElementById("statusText");
+      el.textContent = msg || "";
+      el.classList.toggle("err", Boolean(isErr));
+    }
+
+    function setBusy(busy) {
+      state.isReading = busy;
+      for (const id of ["guideCamBtn", "nativeCamBtn", "pickFileBtn", "captureBtn", "prevMeterBtn", "nextMeterBtn"]) {
+        const el = document.getElementById(id);
+        if (el) el.disabled = busy;
+      }
+    }
+
+    function render() {
+      const cfg = getDongConfig();
+      const isCorridor = cfg.type === "corridor";
+      const maxFloor = getActiveMaxFloor();
+
+      document.getElementById("dongSelect").value = state.dong;
+      document.getElementById("dirBtn").textContent = state.descFloors
+        ? `↓ ${maxFloor}층→1층`
+        : `↑ 1층→${maxFloor}층`;
+      document.getElementById("line12Btn").style.display = isCorridor ? "none" : "";
+      document.getElementById("line34Btn").style.display = isCorridor ? "none" : "";
+      document.getElementById("line12Btn").classList.toggle("active", state.lineGroup === "12");
+      document.getElementById("line34Btn").classList.toggle("active", state.lineGroup === "34");
+
+      const room = currentRoom();
+      document.getElementById("roomTitle").innerHTML = `${room.ho}호<span class="room-sub">${room.desc}</span>`;
+
+      const rec = state.records[roomKey(room)] || {};
+      const meta = METER_META[state.meter];
+      document.getElementById("meterTag").textContent = meta.torch ? `${meta.label} · 플래시 자동` : meta.label;
+      document.getElementById("readingInput").value = rec[state.meter] || "";
+
+      const imgEl = document.getElementById("imgEl");
+      if (document.getElementById("videoEl").style.display === "none") {
+        if (state.lastPreviewUrl) {
+          imgEl.src = state.lastPreviewUrl;
+          imgEl.style.display = "block";
+        } else {
+          imgEl.style.display = "none";
+        }
       }
 
-      historyListEl.innerHTML = list
-        .map(
-          (item) => `
-          <div class="history-item">
-            <div class="history-main">
-              <span class="badge ${item.mode}">${MODE_CONFIG[item.mode].label}</span>
-              <span class="history-val">${item.value}</span>
-              <span class="history-time">${new Date(item.timestamp).toLocaleString("ko-KR")}</span>
-            </div>
-            <button class="btn-sub" type="button" onclick="deleteHistory('${item.id}')">삭제</button>
-          </div>
-        `
-        )
-        .join("");
-    }
-
-    function saveReading() {
-      const latest = getLatestByMode(currentMode);
-      const normalized = normalizeMeterReading(readingInputEl.value, currentMode);
-      const finalValue = disambiguateSevenAndOne(normalized, latest ? latest.value : "");
-      if (!finalValue) {
-        statusEl.textContent = "저장할 검침 숫자를 입력하세요.";
-        return;
-      }
-
-      const list = loadHistory();
-      list.unshift({
-        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        mode: currentMode,
-        value: finalValue,
-        timestamp: Date.now(),
-      });
-      saveHistory(list);
-      readingInputEl.value = finalValue;
-      renderSummaryAndHistory();
-      statusEl.textContent = `${MODE_CONFIG[currentMode].label} 검침값 ${finalValue} 저장 완료`;
-    }
-
-    function deleteHistory(id) {
-      saveHistory(loadHistory().filter((item) => item.id !== id));
-      renderSummaryAndHistory();
-    }
-
-    function clearAllHistory() {
-      if (!confirm("모든 검침 기록을 초기화할까요?")) return;
-      localStorage.removeItem(STORAGE_KEY);
-      renderSummaryAndHistory();
-      statusEl.textContent = "전체 검침 기록이 초기화되었습니다.";
-    }
-
-    function exportCsv() {
-      const list = loadHistory();
-      if (!list.length) {
-        statusEl.textContent = "내보낼 검침 기록이 없습니다.";
-        return;
-      }
-      const rows = [
-        ["구분", "검침값", "기록일시"],
-        ...list.map((item) => [
-          MODE_CONFIG[item.mode].label,
-          item.value,
-          new Date(item.timestamp).toLocaleString("ko-KR"),
-        ]),
-      ];
-      const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
-      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `meter_history_${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    function applyModeStyle(mode) {
-      const cfg = MODE_CONFIG[mode];
-      roiBoxEl.style.left = `${cfg.roi.left * 100}%`;
-      roiBoxEl.style.top = `${cfg.roi.top * 100}%`;
-      roiBoxEl.style.width = `${cfg.roi.width * 100}%`;
-      roiBoxEl.style.height = `${cfg.roi.height * 100}%`;
-      videoEl.style.filter = `brightness(${cfg.exposureGain})`;
-
-      document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.remove("active"));
-      document.getElementById(`btn-${mode}`).classList.add("active");
-      renderSummaryAndHistory();
+      updateBadgesAndCount();
     }
 
     function stopCamera() {
-      if (captureTimer) {
-        clearTimeout(captureTimer);
-        captureTimer = null;
-      }
-      if (stream) {
-        stream.getTracks().forEach((track) => track.stop());
-        stream = null;
-      }
-    }
-
-    async function captureAndOcr(mode) {
-      if (isRecognizing) return;
-      if (!videoEl || videoEl.readyState < 2) {
-        captureTimer = setTimeout(() => captureAndOcr(mode), 200);
-        return;
-      }
-
-      isRecognizing = true;
-      const cfg = MODE_CONFIG[mode];
-      const vw = videoEl.videoWidth || 1280;
-      const vh = videoEl.videoHeight || 720;
-      const sx = Math.floor(vw * cfg.roi.left);
-      const sy = Math.floor(vh * cfg.roi.top);
-      const sw = Math.floor(vw * cfg.roi.width);
-      const sh = Math.floor(vh * cfg.roi.height);
-
-      canvasEl.width = sw;
-      canvasEl.height = sh;
-
-      const ctx = canvasEl.getContext("2d");
-      ctx.save();
-      const effectiveBrightness =
-        mode === "heating"
-          ? cfg.exposureGain * cfg.constantBrightness
-          : cfg.exposureGain;
-      ctx.filter = `brightness(${effectiveBrightness}) contrast(${cfg.contrast})`;
-      ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, sw, sh);
-      ctx.restore();
-
-      const dataUrl = canvasEl.toDataURL("image/jpeg", 0.92);
-      previewImgEl.src = dataUrl;
-      previewWrapEl.style.display = "block";
-      previewLabelEl.textContent = `${cfg.label} 캡처 완료 (감도 ${cfg.exposureGain}x 유지, 상수 밝기 ${cfg.constantBrightness}x)`;
-
-      try {
-        const worker = await getOcrWorker();
-        statusEl.textContent = `${cfg.label} 숫자 읽는 중...`;
-        const { data } = await worker.recognize(dataUrl);
-        const rawText = (data?.text || "").trim();
-        rawOcrInfoEl.textContent = `OCR 원본: ${rawText || "인식 없음"}`;
-
-        const latest = getLatestByMode(mode);
-        const normalized = normalizeMeterReading(rawText, mode);
-        const finalValue = disambiguateSevenAndOne(normalized, latest ? latest.value : "");
-        readingInputEl.value = finalValue;
-        statusEl.textContent = finalValue
-          ? `${cfg.label} 인식 완료: ${finalValue} (확인 후 '기록 저장')`
-          : `${cfg.label} 숫자를 못 읽었습니다. '다시 찍기' 또는 직접 입력하세요.`;
-      } catch (err) {
-        statusEl.textContent = `OCR 실패: ${err?.message || "직접 입력하세요."}`;
-      } finally {
-        isRecognizing = false;
-      }
-    }
-
-    async function selectMode(mode) {
-      currentMode = mode;
-      applyModeStyle(mode);
-      statusEl.textContent = `${MODE_CONFIG[mode].label} 카메라 켜는 중...`;
-      stopCamera();
-
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-          },
-          audio: false,
+      if (state.stream) {
+        state.stream.getTracks().forEach(t => {
+          try { t.applyConstraints?.({ advanced: [{ torch: false }] }); } catch {}
+          t.stop();
         });
+        state.stream = null;
+      }
+      document.getElementById("videoEl").style.display = "none";
+      document.getElementById("guideBox").style.display = "none";
+      document.getElementById("captureBtn").style.display = "none";
+      document.getElementById("stopCamBtn").style.display = "none";
+    }
 
-        const track = stream.getVideoTracks()[0];
-        const caps = track.getCapabilities?.();
-        if (caps?.exposureMode?.includes("continuous")) {
-          await track
-            .applyConstraints({ advanced: [{ exposureMode: "continuous" }] })
-            .catch(() => {});
+    async function applyTorchIfNeeded(stream, wantTorch) {
+      const track = stream.getVideoTracks?.()[0];
+      if (!track?.applyConstraints) return false;
+      try {
+        await track.applyConstraints({ advanced: [{ torch: wantTorch }] });
+        return wantTorch;
+      } catch {
+        return false;
+      }
+    }
+
+    async function startGuideCamera() {
+      stopCamera();
+      const meta = METER_META[state.meter];
+      const wantTorch = Boolean(meta?.torch);
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false
+        });
+        state.stream = stream;
+        const torchOn = await applyTorchIfNeeded(stream, wantTorch);
+
+        const video = document.getElementById("videoEl");
+        video.srcObject = stream;
+        video.style.filter = `brightness(${meta?.exposureGain || 1.0})`;
+        video.style.display = "block";
+        document.getElementById("imgEl").style.display = "none";
+        document.getElementById("guideBox").style.display = "block";
+        document.getElementById("captureBtn").style.display = "block";
+        document.getElementById("stopCamBtn").style.display = "block";
+
+        if (wantTorch && !torchOn) {
+          setStatus("이 기기는 플래시 자동 제어를 막아둡니다. 기본카메라 플래시를 켜 주세요.", true);
+        } else if (torchOn) {
+          setStatus("플래시 자동 켜짐 · 노란 가이드 안에 숫자를 맞추세요.");
+        } else {
+          setStatus("난방 감도 유지 · 노란 가이드 안에 숫자를 맞추고 촬영하세요.");
+        }
+      } catch {
+        setStatus("가이드 카메라 권한이 차단되었습니다. 기본카메라를 사용해 주세요.", true);
+        document.getElementById("nativeCamInput").click();
+      }
+    }
+
+    async function prepareMeterImage(fileOrBlob, meter = state.meter) {
+      const meta = METER_META[meter] || METER_META.cold;
+      const bitmap = await createImageBitmap(fileOrBlob, {
+        imageOrientation: "from-image"
+      }).catch(() => createImageBitmap(fileOrBlob));
+
+      const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+
+      const brightness = meter === "heating"
+        ? meta.exposureGain * meta.constantBrightness
+        : meta.exposureGain;
+      ctx.filter = `brightness(${brightness}) contrast(${meta.contrast || 1.05})`;
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close?.();
+
+      const dataUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+      return {
+        dataUrl,
+        imageBase64: dataUrl.split(",")[1],
+        mimeType: "image/jpeg"
+      };
+    }
+
+    async function recognizeWithFunction(fileOrBlob) {
+      if (state.isReading) return;
+      const targetMeter = state.meter;
+      setBusy(true);
+      setStatus("AI 인식 중...");
+
+      try {
+        const { dataUrl, imageBase64, mimeType } = await prepareMeterImage(fileOrBlob, targetMeter);
+        state.lastPreviewUrl = dataUrl;
+
+        const imgEl = document.getElementById("imgEl");
+        imgEl.src = dataUrl;
+        imgEl.style.display = "block";
+
+        const res = await fetch("/api/read-meter", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            imageBase64,
+            mimeType,
+            meterType: METER_META[targetMeter].name
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setStatus(data.error || `AI 연결 실패 (HTTP ${res.status}). 직접 입력해 주세요.`, true);
+          return;
         }
 
-        videoEl.srcObject = stream;
-        await videoEl.play();
-        statusEl.textContent = `${MODE_CONFIG[mode].label} 자동 촬영 중...`;
-        captureTimer = setTimeout(() => captureAndOcr(mode), 450);
-      } catch (err) {
-        statusEl.textContent = `카메라 실행 실패: ${err?.message || "권한을 확인하세요."}`;
+        const normalized = normalizeReadingByMeter(data.reading, targetMeter);
+        const prevDigits = state.records[roomKey()]?.[targetMeter] || "";
+        const digits = disambiguateSevenAndOne(normalized, prevDigits);
+
+        if (digits) {
+          writeReadingRealtime(digits, targetMeter);
+          if (state.meter === targetMeter) {
+            document.getElementById("readingInput").value = digits;
+          }
+          setStatus(`인식 및 자동저장 완료: ${digits} (틀리면 바로 수정)`);
+        } else {
+          setStatus("숫자를 확신할 수 없습니다. 다시 찍거나 직접 입력해 주세요.", true);
+        }
+      } catch {
+        setStatus("사진 처리 또는 AI 연결에 실패했습니다. 다시 찍거나 직접 입력해 주세요.", true);
+      } finally {
+        setBusy(false);
       }
     }
 
-    function retakeNow() {
-      selectMode(currentMode);
+    document.getElementById("readingInput").addEventListener("input", (e) => {
+      const cleaned = writeReadingRealtime(e.target.value);
+      if (e.target.value !== cleaned) e.target.value = cleaned;
+      setStatus(cleaned ? `실시간 저장됨: ${cleaned}` : "삭제됨 (실시간 저장)");
+    });
+
+    document.getElementById("dongSelect").addEventListener("change", (e) => {
+      stopCamera();
+      state.dong = e.target.value;
+      state.lineGroup = "12";
+      state.roomIdx = 0;
+      state.meter = "heating";
+      render();
+    });
+    document.getElementById("dirBtn").addEventListener("click", () => {
+      stopCamera();
+      state.descFloors = !state.descFloors;
+      state.roomIdx = 0;
+      render();
+    });
+    document.getElementById("line12Btn").addEventListener("click", () => {
+      stopCamera();
+      state.lineGroup = "12";
+      state.roomIdx = 0;
+      render();
+    });
+    document.getElementById("line34Btn").addEventListener("click", () => {
+      stopCamera();
+      state.lineGroup = "34";
+      state.roomIdx = 0;
+      render();
+    });
+    document.getElementById("prevRoomBtn").addEventListener("click", () => {
+      stopCamera();
+      state.roomIdx -= 1;
+      state.meter = "heating";
+      render();
+    });
+    document.getElementById("nextRoomBtn").addEventListener("click", () => {
+      stopCamera();
+      state.roomIdx += 1;
+      state.meter = "heating";
+      render();
+    });
+
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.meter = btn.dataset.meter;
+        render();
+        startGuideCamera();
+      });
+    });
+
+    document.getElementById("guideCamBtn").addEventListener("click", startGuideCamera);
+    document.getElementById("stopCamBtn").addEventListener("click", () => { stopCamera(); render(); });
+    document.getElementById("captureBtn").addEventListener("click", async () => {
+      const video = document.getElementById("videoEl");
+      const vw = video.videoWidth || 960;
+      const vh = video.videoHeight || 540;
+      const scale = Math.min(1, MAX_SIDE / Math.max(vw, vh));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(vw * scale);
+      canvas.height = Math.round(vh * scale);
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+      stopCamera();
+      canvas.toBlob(blob => blob && recognizeWithFunction(blob), "image/jpeg", 0.78);
+    });
+
+    document.getElementById("nativeCamBtn").addEventListener("click", () => document.getElementById("nativeCamInput").click());
+    document.getElementById("pickFileBtn").addEventListener("click", () => document.getElementById("pickFileInput").click());
+    for (const id of ["nativeCamInput", "pickFileInput"]) {
+      document.getElementById(id).addEventListener("change", (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file) recognizeWithFunction(file);
+      });
     }
 
-    window.addEventListener("beforeunload", stopCamera);
-    applyModeStyle(currentMode);
+    document.getElementById("clearReadingBtn").addEventListener("click", () => {
+      document.getElementById("readingInput").value = "";
+      writeReadingRealtime("");
+      setStatus("삭제됨 (실시간 저장)");
+      document.getElementById("readingInput").focus();
+    });
+
+    document.getElementById("prevMeterBtn").addEventListener("click", () => {
+      stopCamera();
+      const prevMeter = METER_META[state.meter].prev;
+      if (prevMeter) {
+        state.meter = prevMeter;
+        setStatus("");
+      } else {
+        const rooms = buildRooms();
+        state.roomIdx = (state.roomIdx - 1 + rooms.length) % rooms.length;
+        state.meter = "cold";
+        setStatus("");
+      }
+      render();
+    });
+
+    document.getElementById("nextMeterBtn").addEventListener("click", () => {
+      stopCamera();
+      const nextMeter = METER_META[state.meter].next;
+      if (nextMeter) {
+        state.meter = nextMeter;
+        setStatus("");
+      } else {
+        const rooms = buildRooms();
+        const cfg = getDongConfig();
+        if (state.roomIdx + 1 >= rooms.length && cfg.type === "lines" && state.lineGroup === "12") {
+          state.lineGroup = "34";
+          state.roomIdx = 0;
+          const nextFloor = getActiveMaxFloor(state.dong, "34");
+          setStatus(`1·2라인 완료! 3·4라인 ${nextFloor}04호로 이동했습니다.`);
+        } else {
+          state.roomIdx = (state.roomIdx + 1) % rooms.length;
+          setStatus("");
+        }
+        state.meter = "heating";
+      }
+      render();
+    });
+
+    document.getElementById("openListBtn").addEventListener("click", () => {
+      const tbody = document.getElementById("listBody");
+      const rows = Object.values(state.records).sort((a, b) => `${a.dong}-${a.ho}`.localeCompare(`${b.dong}-${b.ho}`));
+      tbody.innerHTML = rows.map(r =>
+        `<tr><td>${r.dong}</td><td>${r.ho}</td><td>${r.heating || ""}</td><td>${r.hot || ""}</td><td>${r.cold || ""}</td></tr>`
+      ).join("") || `<tr><td colspan="5">저장된 내역이 없습니다.</td></tr>`;
+      document.getElementById("listModal").classList.add("open");
+    });
+    document.getElementById("closeListBtn").addEventListener("click", () => {
+      document.getElementById("listModal").classList.remove("open");
+    });
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      const rows = Object.values(state.records).sort((a, b) => `${a.dong}-${a.ho}`.localeCompare(`${b.dong}-${b.ho}`));
+      const header = ["동", "호", "난방", "온수", "냉수"];
+      const lines = [header.join(",")];
+      for (const r of rows) {
+        lines.push([r.dong, r.ho, r.heating || "", r.hot || "", r.cold || ""].join(","));
+      }
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `XpHUB_검침_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    render();
   </script>
 </body>
 </html>
