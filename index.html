@@ -40,7 +40,7 @@
       border-radius: 12px;
       padding: 8px;
     }
-    .row { display: flex; gap: 6px; align-items: center; }
+    .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
     .row + .row { margin-top: 6px; }
     select, button, input {
       font-family: inherit;
@@ -69,7 +69,6 @@
       color: #fff;
       white-space: nowrap;
     }
-    /* 동/층/호수 영역은 살짝 축소 */
     .room-label {
       flex: 1;
       text-align: center;
@@ -194,7 +193,6 @@
     }
     .btn-clear { background: #fee2e2; color: var(--danger); padding: 12px 14px; font-size: 16px; }
 
-    /* 전월검침 & 차이값 크게 강조 */
     .compare-box {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -242,13 +240,45 @@
     .modal-box {
       background: #fff;
       width: 100%;
-      max-width: 520px;
-      max-height: 85dvh;
+      max-width: 540px;
+      max-height: 88dvh;
       border-radius: 14px;
       padding: 14px;
       display: flex;
       flex-direction: column;
       gap: 10px;
+    }
+    .photo-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+      flex-wrap: wrap;
+    }
+    .btn-danger-sm {
+      background: #fee2e2;
+      color: var(--danger);
+      padding: 7px 10px;
+      font-size: 12px;
+    }
+    .btn-sub-sm {
+      background: #e2e8f0;
+      color: #0f172a;
+      padding: 7px 10px;
+      font-size: 12px;
+    }
+    .prev-url-row { display: flex; gap: 6px; }
+    .prev-url-row input {
+      flex: 1;
+      border: 1px solid #cbd5e1;
+      padding: 7px 9px;
+      font-size: 12px;
+      font-weight: 500;
     }
     .list-scroll { overflow: auto; flex: 1; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -339,6 +369,21 @@
         <strong>검침 내역 (전월 비교 포함)</strong>
         <button id="closeListBtn" class="nav-btn" type="button">닫기</button>
       </div>
+
+      <div class="photo-bar">
+        <span id="photoStatsText">촬영 사진: 0장 (0.00 MB)</span>
+        <div class="row" style="margin:0;">
+          <button id="pickPrevJsonBtn" class="btn-sub-sm" type="button">전월 JSON 불러오기</button>
+          <button id="clearPhotosBtn" class="btn-danger-sm" type="button">촬영된 사진 전체 지우기</button>
+        </div>
+        <input id="prevJsonInput" type="file" accept="application/json,.json" hidden />
+      </div>
+
+      <div class="prev-url-row">
+        <input id="prevUrlInput" type="text" placeholder="전월 JSON URL (예: https://raw.githubusercontent.com/torygomi/meter-app/main/prev-nov.json)" />
+        <button id="loadPrevUrlBtn" class="btn-sub-sm" type="button">불러오기</button>
+      </div>
+
       <div class="list-scroll">
         <table>
           <thead>
@@ -353,10 +398,14 @@
   <script>
     const STORAGE_KEY = "xphub_meter_records_v1";
     const PREV_CACHE_KEY = "xphub_prev_nov_cache_v1";
-    const PREV_DATA_URLS = [
-      "./meter-app/perv-nov.json",
-      "../meter-app/perv-nov.json",
-      "/meter-app/perv-nov.json"
+    const PREV_URL_KEY = "xphub_prev_nov_url_v1";
+    const DB_NAME = "xphub_meter_photos_db";
+    const DB_STORE = "photos";
+
+    const DEFAULT_PREV_URLS = [
+      "./prev-nov.json",
+      "https://raw.githubusercontent.com/torygomi/meter-app/main/prev-nov.json",
+      "./meter-app/prev-nov.json"
     ];
     const MAX_SIDE = 960;
     const JPEG_QUALITY = 0.72;
@@ -376,7 +425,7 @@
         label: "1. 난방 계량기",
         name: "난방",
         torch: false,
-        previewBrightness: 1.15, // 가이드 프리뷰 시인성 개선(빛반사 고려)
+        previewBrightness: 1.15,
         exposureGain: 1.0,
         constantBrightness: 1.45,
         contrast: 1.18,
@@ -420,6 +469,13 @@
       lastPreviewUrl: ""
     };
 
+    function stripLeadingZeros(val) {
+      const s = String(val ?? "").replace(/[^\d]/g, "");
+      if (!s) return "";
+      const stripped = s.replace(/^0+/, "");
+      return stripped === "" ? "0" : stripped;
+    }
+
     function loadRecords() {
       try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); }
       catch { return {}; }
@@ -436,6 +492,75 @@
       catch { return {}; }
     }
 
+    function openPhotoDb() {
+      return new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) return reject(new Error("no indexedDB"));
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(DB_STORE)) {
+            db.createObjectStore(DB_STORE, { keyPath: "id" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function savePhotoRecord(id, dataUrl) {
+      try {
+        const db = await openPhotoDb();
+        const bytes = Math.round((dataUrl.length * 3) / 4);
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(DB_STORE, "readwrite");
+          tx.objectStore(DB_STORE).put({ id, dataUrl, bytes, createdAt: Date.now() });
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+      } catch {}
+    }
+
+    async function getPhotoStats() {
+      try {
+        const db = await openPhotoDb();
+        const items = await new Promise((resolve, reject) => {
+          const tx = db.transaction(DB_STORE, "readonly");
+          const req = tx.objectStore(DB_STORE).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        const totalBytes = items.reduce((sum, it) => sum + (it.bytes || 0), 0);
+        return { count: items.length, totalBytes };
+      } catch {
+        return { count: 0, totalBytes: 0 };
+      }
+    }
+
+    async function clearAllPhotos() {
+      try {
+        const db = await openPhotoDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(DB_STORE, "readwrite");
+          tx.objectStore(DB_STORE).clear();
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+      } catch {}
+      state.lastPreviewUrl = "";
+      document.getElementById("imgEl").style.display = "none";
+      await renderPhotoStats();
+      setStatus("촬영된 사진 전체를 삭제했습니다.");
+    }
+
+    async function renderPhotoStats() {
+      const { count, totalBytes } = await getPhotoStats();
+      const mb = (totalBytes / (1024 * 1024)).toFixed(2);
+      document.getElementById("photoStatsText").textContent = `촬영 사진: ${count}장 (${mb} MB)`;
+    }
+
     function normalizePrevMap(raw) {
       const out = {};
       if (!raw || typeof raw !== "object") return out;
@@ -447,9 +572,9 @@
           const key = item.key || `${item.dong}-${item.ho}`;
           if (key) {
             out[key] = {
-              heating: item.heating ?? item["난방"] ?? "",
-              hot: item.hot ?? item["온수"] ?? "",
-              cold: item.cold ?? item["냉수"] ?? ""
+              heating: stripLeadingZeros(item.heating ?? item["난방"] ?? ""),
+              hot: stripLeadingZeros(item.hot ?? item["온수"] ?? ""),
+              cold: stripLeadingZeros(item.cold ?? item["냉수"] ?? "")
             };
           }
         }
@@ -459,30 +584,46 @@
       for (const [k, v] of Object.entries(source)) {
         if (v && typeof v === "object") {
           out[k] = {
-            heating: v.heating ?? v["난방"] ?? "",
-            hot: v.hot ?? v["온수"] ?? "",
-            cold: v.cold ?? v["냉수"] ?? ""
+            heating: stripLeadingZeros(v.heating ?? v["난방"] ?? ""),
+            hot: stripLeadingZeros(v.hot ?? v["온수"] ?? ""),
+            cold: stripLeadingZeros(v.cold ?? v["냉수"] ?? "")
           };
         }
       }
       return out;
     }
 
-    async function fetchPrevNovData() {
-      for (const url of PREV_DATA_URLS) {
+    function applyPrevData(json, sourceLabel = "") {
+      const normalized = normalizePrevMap(json);
+      const count = Object.keys(normalized).length;
+      if (!count) return false;
+      state.prevRecords = normalized;
+      localStorage.setItem(PREV_CACHE_KEY, JSON.stringify(normalized));
+      renderCompare();
+      setStatus(`전월검침(11월) ${count}세대 불러오기 완료${sourceLabel ? ` (${sourceLabel})` : ""}`);
+      return true;
+    }
+
+    async function fetchPrevNovData(customUrl = "") {
+      const savedUrl = localStorage.getItem(PREV_URL_KEY) || "";
+      const candidates = [customUrl, savedUrl, ...DEFAULT_PREV_URLS].filter(Boolean);
+
+      for (const url of candidates) {
         try {
           const res = await fetch(url, { cache: "no-store" });
           if (!res.ok) continue;
           const json = await res.json();
-          const normalized = normalizePrevMap(json);
-          if (Object.keys(normalized).length > 0) {
-            state.prevRecords = normalized;
-            localStorage.setItem(PREV_CACHE_KEY, JSON.stringify(normalized));
-            renderCompare();
-            return;
-          }
+          if (applyPrevData(json, url)) return true;
         } catch {}
       }
+
+      const cachedCount = Object.keys(state.prevRecords).length;
+      if (cachedCount > 0) {
+        setStatus(`전월검침(11월) 캐시 ${cachedCount}세대 사용 중 (서버 미응답)`);
+      } else {
+        setStatus("전월검침 자동 로드 실패: 내역 보기에서 JSON URL 또는 파일을 불러오세요.", true);
+      }
+      return cachedCount > 0;
     }
 
     function normalizeReadingByMeter(rawValue, meter) {
@@ -494,7 +635,7 @@
       } else if (cleaned.includes(".")) {
         cleaned = cleaned.split(".")[0];
       }
-      return cleaned.replace(/[^\d]/g, "");
+      return stripLeadingZeros(cleaned);
     }
 
     function disambiguateSevenAndOne(digits, prevDigits) {
@@ -528,7 +669,7 @@
     }
 
     function writeReadingRealtime(rawValue, meter = state.meter) {
-      const digits = String(rawValue || "").replace(/[^\d]/g, "");
+      const digits = stripLeadingZeros(rawValue);
       const room = currentRoom();
       const key = roomKey(room);
       state.records[key] = state.records[key] || { dong: state.dong, ho: room.ho };
@@ -544,12 +685,12 @@
       const key = roomKey();
       const rec = state.prevRecords[key];
       const raw = rec?.[meter];
-      return raw === undefined || raw === null || raw === "" ? "" : String(raw);
+      return raw === undefined || raw === null || raw === "" ? "" : stripLeadingZeros(raw);
     }
 
     function renderCompare() {
       const prevRaw = getPrevValue(state.meter);
-      const curRaw = document.getElementById("readingInput").value.trim();
+      const curRaw = stripLeadingZeros(document.getElementById("readingInput").value.trim());
       const prevEl = document.getElementById("prevMonthVal");
       const diffEl = document.getElementById("diffVal");
 
@@ -790,12 +931,14 @@
     async function recognizeWithFunction(fileOrBlob) {
       if (state.isReading) return;
       const targetMeter = state.meter;
+      const key = roomKey();
       setBusy(true);
       setStatus("AI 인식 중...");
 
       try {
         const { dataUrl, imageBase64, mimeType } = await prepareMeterImage(fileOrBlob, targetMeter);
         state.lastPreviewUrl = dataUrl;
+        await savePhotoRecord(`${key}_${targetMeter}_${Date.now()}`, dataUrl);
 
         const imgEl = document.getElementById("imgEl");
         imgEl.src = dataUrl;
@@ -817,7 +960,7 @@
         }
 
         const normalized = normalizeReadingByMeter(data.reading, targetMeter);
-        const prevDigits = getPrevValue(targetMeter) || state.records[roomKey()]?.[targetMeter] || "";
+        const prevDigits = getPrevValue(targetMeter) || state.records[key]?.[targetMeter] || "";
         const digits = disambiguateSevenAndOne(normalized, prevDigits);
 
         if (digits) {
@@ -961,15 +1104,18 @@
     });
 
     function formatCompareCell(key, meter) {
-      const cur = state.records[key]?.[meter] || "";
-      const prev = state.prevRecords[key]?.[meter] || "";
+      const cur = stripLeadingZeros(state.records[key]?.[meter] || "");
+      const prev = stripLeadingZeros(state.prevRecords[key]?.[meter] || "");
       if (!cur && !prev) return "";
       const diff = cur !== "" && prev !== "" ? Number(cur) - Number(prev) : null;
       const diffText = diff === null || Number.isNaN(diff) ? "" : ` (${diff >= 0 ? `+${diff}` : diff})`;
       return `${cur || "-"} / ${prev || "-"}${diffText}`;
     }
 
-    document.getElementById("openListBtn").addEventListener("click", () => {
+    document.getElementById("openListBtn").addEventListener("click", async () => {
+      document.getElementById("prevUrlInput").value = localStorage.getItem(PREV_URL_KEY) || "";
+      await renderPhotoStats();
+
       const tbody = document.getElementById("listBody");
       const keys = Array.from(new Set([...Object.keys(state.records), ...Object.keys(state.prevRecords)])).sort();
       const rows = keys.map(key => {
@@ -990,6 +1136,35 @@
       document.getElementById("listModal").classList.remove("open");
     });
 
+    document.getElementById("clearPhotosBtn").addEventListener("click", async () => {
+      if (!confirm("촬영된 사진 전체를 지울까요? (검침 숫자는 유지됩니다)")) return;
+      await clearAllPhotos();
+    });
+
+    document.getElementById("loadPrevUrlBtn").addEventListener("click", async () => {
+      const url = document.getElementById("prevUrlInput").value.trim();
+      if (url) localStorage.setItem(PREV_URL_KEY, url);
+      await fetchPrevNovData(url);
+    });
+
+    document.getElementById("pickPrevJsonBtn").addEventListener("click", () => {
+      document.getElementById("prevJsonInput").click();
+    });
+    document.getElementById("prevJsonInput").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const json = JSON.parse(text);
+        if (!applyPrevData(json, file.name)) {
+          setStatus("전월 JSON 형식을 인식하지 못했습니다.", true);
+        }
+      } catch {
+        setStatus("전월 JSON 파일을 읽지 못했습니다.", true);
+      }
+    });
+
     document.getElementById("exportCsvBtn").addEventListener("click", () => {
       const keys = Array.from(new Set([...Object.keys(state.records), ...Object.keys(state.prevRecords)])).sort();
       const header = ["동", "호", "난방", "난방_전월", "난방_차이", "온수", "온수_전월", "온수_차이", "냉수", "냉수_전월", "냉수_차이"];
@@ -1000,8 +1175,8 @@
         const [dong, ho] = key.split("-");
         const row = [r.dong || dong || "", r.ho || ho || ""];
         for (const m of METER_ORDER) {
-          const cur = r[m] || "";
-          const prev = p[m] || "";
+          const cur = stripLeadingZeros(r[m] || "");
+          const prev = stripLeadingZeros(p[m] || "");
           const diff = cur !== "" && prev !== "" ? Number(cur) - Number(prev) : "";
           row.push(cur, prev, Number.isNaN(diff) ? "" : diff);
         }
